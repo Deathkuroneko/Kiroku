@@ -1,45 +1,173 @@
 # Kiroku
 
-Aplicación de escritorio **offline-first** y multiplataforma (**Windows** y **Linux**) construida con **Tauri v2 + Rust + SQLite (WAL + FTS5 trigram)** y **Vue 3 + TypeScript + Tailwind CSS v4 + PrimeVue v4**.
+[![CI](https://github.com/Deathkuroneko/Kiroku/actions/workflows/ci.yml/badge.svg)](https://github.com/Deathkuroneko/Kiroku/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Deathkuroneko/Kiroku?display_name=tag)](https://github.com/Deathkuroneko/Kiroku/releases)
+[![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-2ea44f)](https://github.com/Deathkuroneko/Kiroku/releases)
+[![Tauri v2](https://img.shields.io/badge/Tauri-v2-24C8DB?logo=tauri&logoColor=white)](https://v2.tauri.app/)
+[![Vue 3](https://img.shields.io/badge/Vue-3-4FC08D?logo=vuedotjs&logoColor=white)](https://vuejs.org/)
+[![SQLite](https://img.shields.io/badge/SQLite-WAL%20%2B%20FTS5-003B57?logo=sqlite&logoColor=white)](https://www.sqlite.org/)
 
-## Módulos principales
+Aplicación de escritorio **offline-first** y multiplataforma (**Windows** y **Linux**) para organizar conocimiento técnico, biblioteca audiovisual/juegos y archivo privado en una única base de datos local SQLite.
 
-- **Tech**: Base de conocimiento técnico organizada en `Espacio › Sección › Tema` (con ubicación directa flexible), snippets multibloque de código (`highlight.js`) y texto, soporte visual para metadatos ComfyUI / Civitai / A1111, favoritos y Galería Tech.
-- **Media**: Biblioteca visual de entretenimiento organizada en `Biblioteca › Colección` con subtipos adaptativos (`Episódico`, `Juego`, `General`), 7 estados, tags multilingües (`ES / EN / JP / Romaji`) y vistas en cuadrícula/lista.
-- **Vault**: Archivo privado con gestión de raíces de almacenamiento multiplataforma (Windows/Linux), verificación de archivos locales, detector de duplicados, **Modo Privacidad** (`Ctrl+Shift+H`) y **PIN opcional** (hash `SHA-256` con salt).
-- **Respaldos y Exportaciones**: Respaldos incrementales compatibles con carpetas locales, OneDrive/Google Drive Desktop o servidor (`VACUUM INTO` + sincronización incremental de `.avif` + retención de snapshots), restauración segura al arranque y paquetes portátiles `.dsbundle` (completo, por módulo o selección personalizada).
-- **Buscador Global (`Ctrl+K`)**: Búsqueda instantánea normalizada en español, inglés, japonés (kana/kanji preservando dakuten) y romaji con SQLite FTS5 trigram.
+### Principios de diseño
+- **100% local y offline**: todos los datos viven en un único archivo `kiroku.db` y adjuntos `.avif` en el disco del usuario, sin servidores externos ni telemetría.
+- **Portabilidad real**: rutas relativas normalizadas con `/`, mapeo de raíces de almacenamiento Windows/Linux, respaldos incrementales seguros para nube/NAS y paquetes portátiles `.dsbundle`.
+- **Privacidad local**: el módulo `Vault` puede ocultarse al instante (`Ctrl+Shift+H`), quedar excluido del buscador global y de exportaciones generales, y proteger su desbloqueo con un PIN opcional hasheado (`SHA-256` con salt).
 
-## Stack técnico y estructura
+---
 
-- **Backend**: Rust, Tauri v2, SQLx (`sqlite`), `image` + `ravif` (motor AVIF con passthrough nativo), `zip`, `sha2`, `unicode-normalization`.
-- **Frontend**: Vue 3 (`<script setup>`), TypeScript, Vite, Pinia, VueUse, Tailwind CSS v4, PrimeVue v4 (`Aura`), `@lucide/vue`, `highlight.js`.
+## Descarga e instalación
+
+Descarga el instalador para tu sistema operativo desde la página de [**Releases**](https://github.com/Deathkuroneko/Kiroku/releases).
+
+| Sistema operativo | Archivo recomendado | Notas / Instalación |
+| --- | --- | --- |
+| **Windows 10 / 11** (64-bit) | `Kiroku_<versión>_x64-setup.exe` (NSIS) | Instalador estándar recomendado. También disponible en formato `.msi`. Requiere WebView2 (incluido en Windows 10/11). |
+| **Ubuntu / Linux Mint / Debian** | `Kiroku_<versión>_amd64.deb` | `sudo apt install ./Kiroku_<versión>_amd64.deb` |
+| **Linux (portable / cualquier distro)** | `Kiroku_<versión>_amd64.AppImage` | `chmod +x Kiroku_<versión>_amd64.AppImage && ./Kiroku_<versión>_amd64.AppImage` |
+| **Fedora / RHEL / openSUSE** | `Kiroku_<versión>-1.x86_64.rpm` | `sudo dnf install ./Kiroku_<versión>-1.x86_64.rpm` |
+
+---
+
+## Funcionalidades por módulo
+
+### Tech
+- Árbol jerárquico de 3 niveles (`Espacio › Sección › Tema`) con **ubicación directa flexible** (puedes guardar snippets directamente bajo un Espacio o Sección sin crear subniveles).
+- Temas base (`Bookmark`) y temas vinculados con asociaciones cruzadas bidireccionales, 8 colores de sección con tinte lateral y menú contextual flotante (`+` / `⋯`).
+- Snippets desplegables multibloque (código con resaltado `highlight.js` + bloques de texto), favoritos, enlaces externos clicables y **Galería Tech** con visor HD.
+- Modo visual opcional **Imagen / ComfyUI** con parseo de parámetros compactos (`p:29 cfg:5,5 m:euler_a p:normal`) y formato **Civitai / A1111** (`steps`, `cfgScale`, `sampler`, `Schedule type`, `seed`, `clipSkip`), además de plantilla rápida *Positivo / Negativo*.
+
+### Media
+- Organización en `Biblioteca › Colección` con ubicación directa opcional en Biblioteca.
+- Subtipos adaptativos: **Episódico** (estudio, temporadas, capítulos), **Juego** (desarrollador, plataforma, horas jugadas, progreso) y **General** (autor/editorial).
+- 7 estados (`Sin estado`, `Pendiente`, `Viendo`, `Jugando`, `Completado`, `En pausa`, `Abandonado`), títulos alternativos (`EN / JP / Romaji`), tags multilingües, enlaces externos, campos personalizados, vistas en cuadrícula/lista y papelera con vaciado en lote.
+
+### Vault
+- Archivo privado para juegos/archivos locales o en servidor con estado de ejecución (`Portable`, `Instalable`, `Emulado`, `APK`, `Web`, `Otro`) y estado de almacenamiento (`PC`, `Servidor`, `Ambos`, `Eliminado`, `Sin archivo`).
+- Raíces de almacenamiento configurables con rutas independientes para Windows y Linux, apertura directa del archivo en el explorador del sistema (`reveal_in_file_manager`), verificador masivo de archivos locales rotos y detector de duplicados al escribir el título.
+- **Modo Privacidad** instantáneo (`Ctrl+Shift+H`) y **PIN opcional** (4–8 dígitos almacenados con `salt` UUID + `SHA-256`). Con PIN activo, Kiroku arranca ocultando `Vault` automáticamente.
+
+### Buscador global (`Ctrl+K`)
+- Índice unificado `SQLite FTS5` con tokenizador `trigram` (y fallback `LIKE` para consultas de 1–2 caracteres).
+- Normalización Unicode (`NFD → NFC`) que elimina acentos latinos mientras preserva kana, kanji y dakuten japoneses.
+- Busca en títulos, alias `ES / EN / JP / Romaji`, tags multilingües, contenido de bloques de código y nombres de archivo, con popup rápido Top 5 y vista paginada completa.
+
+### Motor de imágenes AVIF
+- Conversión automática a **AVIF** (`image` + `ravif`) con generación de miniatura (`256px` en Tech, `512px` en Media/Vault), passthrough directo para archivos `.avif` ya válidos y deduplicación por `SHA-256`.
+- Cola en segundo plano (`UploadQueueBanner`) que permite pulsar **Guardar** mientras una portada sigue convirtiéndose y vincularla automáticamente al terminar.
+- Limpieza automática de adjuntos huérfanos al reemplazar/borrar definitivamente (protegiendo elementos en Papelera) y barrido manual desde Configuración.
+
+### Respaldos, paquetes `.dsbundle` e importador v1
+- **Respaldo incremental**: snapshot SQLite íntegro en caliente (`VACUUM INTO`), copia incremental solo de archivos `.avif` nuevos, política de retención configurable y restauración segura mediante `kiroku.db.pending_restore` al reiniciar.
+- **Paquetes portátiles `.dsbundle`** (ZIP con JSON comprimido `Deflated` e imágenes `.avif` en `Stored`): exportación completa, por módulo o por **selección personalizada** (arrastrando automáticamente padres, tags, raíces y adjuntos); inspección previa de `manifest.json` e importación con estrategia `Omitir` o `Sobrescribir`.
+- **Importador v1**: migración directa desde respaldos JSON legacy (`v1.9.8` y similares) con resolución de adjuntos.
+- **Personalización**: tema oscuro/claro, escala de interfaz (`90%`, `100%`, `110%`, `120%`) y reinicio controlado de biblioteca (*Zona de peligro*).
+
+### Atajos de teclado
+
+| Atajo | Contexto | Acción |
+| --- | --- | --- |
+| `Ctrl+K` / `Cmd+K` | Global | Enfoca el buscador global y selecciona el texto actual |
+| `Ctrl+Shift+H` | Global | Oculta `Vault` al instante o solicita el PIN para mostrarlo |
+| `Ctrl+V` | Área de portada (`CoverUploader`) | Pega una imagen directamente desde el portapapeles |
+| `Ctrl+Enter` / `Cmd+Enter` | Editor de snippets (`Tech`) | Guarda el snippet actual |
+| `Tab` | Bloques de código/texto (`Tech`) | Inserta 2 espacios de indentación |
+| `←` / `→` | Galería Tech ampliada | Navega a la imagen anterior / siguiente |
+| `Esc` | Lightbox, Galería Tech o buscador | Cierra primero la imagen ampliada o el popup activo |
+
+---
+
+## Arquitectura técnica
+
+```mermaid
+flowchart LR
+    UI["Frontend Vue 3 + TypeScript\n(Pinia Stores · PrimeVue v4 · Tailwind v4)"]
+    IPC["Tauri v2 IPC\n(invoke · events: image-progress, backup-progress)"]
+    APP["Capa Application (Rust)\ntech / media / vault / privacy / reset\nattachment_cleanup · importer_v1 · backups"]
+    REPO["Repositorios & SQLite\nkiroku.db (WAL · FK · FTS5 trigram)"]
+    AVIF["Motor AVIF\n(image + ravif · passthrough · SHA-256)"]
+    FS["Sistema de archivos local\napp_data_dir/kiroku.db\napp_data_dir/attachments/{tech,media,vault}/thumb"]
+
+    UI <--> IPC
+    IPC <--> APP
+    APP <--> REPO
+    APP <--> AVIF
+    REPO <--> FS
+    AVIF <--> FS
+```
+
+### Ubicación de datos locales (`app_data_dir`)
+Kiroku usa el identificador `app.kiroku.desktop`:
+- **Windows**: `%APPDATA%\app.kiroku.desktop\`
+- **Linux**: `~/.local/share/app.kiroku.desktop/` (o `$XDG_DATA_HOME/app.kiroku.desktop/`)
+
+Dentro se almacenan `kiroku.db` y `attachments/{tech,media,vault}/` (con subcarpetas `thumb/`).
+
+### Cómo funcionan los respaldos incrementales con OneDrive / Google Drive / NAS
+Sincronizar directamente un archivo SQLite en modo WAL mientras está abierto puede corromper la base. Kiroku evita ese problema generando respaldos hacia una carpeta externa de sincronización:
+1. Ejecuta `VACUUM INTO` sobre la base abierta para producir un archivo autocontenido e íntegro en `<destino>/snapshots/kiroku_YYYY-MM-DD_HH-MM-SS.db`.
+2. Copia hacia `<destino>/attachments/` únicamente los `.avif` que no existan aún en destino (al nombrarse por su hash `SHA-256`, los archivos ya sincronizados se omiten en milisegundos).
+3. Aplica retención eliminando los snapshots más antiguos por encima del límite configurado.
+4. Al restaurar un snapshot, Kiroku valida la cabecera SQLite, copia el archivo a `kiroku.db.pending_restore` y al reiniciar elimina `WAL/SHM`, respalda la base previa en `kiroku.db.pre_restore.bak` y activa la copia restaurada sin bloqueos de archivo.
+
+### Estructura del repositorio
 
 ```text
 Kiroku/
-├── src/                        # Frontend Vue 3 + TypeScript
-│   ├── api/                    # Invocadores tipados IPC hacia Rust
-│   ├── features/               # Módulos: tech, media, vault, backups, settings
-│   ├── shared/                 # AppShell, GlobalSearchBar, CoverUploader, Lightbox, PIN
-│   ├── stores/                 # Stores Pinia (ui, core, search, tech, media, vault, uploadQueue)
-│   └── types/                  # DTOs e interfaces TypeScript
-├── src-tauri/                  # Backend Rust + Tauri v2
-│   ├── migrations/             # Migraciones SQLite (WAL + FTS5 + ubicación flexible)
+├── .github/workflows/
+│   ├── ci.yml                  # Build frontend + cargo test en Ubuntu 22.04
+│   └── release.yml             # Compilación de instaladores Windows + Linux (draft release)
+├── src/
+│   ├── api/                    # Wrappers IPC tipados (core, tech, mediaModule, vault, backup, search, system)
+│   ├── features/
+│   │   ├── backups/            # Respaldo incremental, exportación/importación .dsbundle y selector personalizado
+│   │   ├── media/              # Biblioteca Media (árbol, tarjetas, detalle, formulario, papelera)
+│   │   ├── settings/           # Tags globales, raíces, importador v1, apariencia/escala, PIN y zona de peligro
+│   │   ├── tech/               # Espacios/Secciones/Temas, snippets multibloque, comfyMeta, galería y papelera
+│   │   └── vault/              # Archivo privado, lista/galería, verificador local y papelera
+│   ├── shared/                 # AppShell, GlobalSearchBar, CoverUploader, ImageLightbox, UploadQueueBanner, VaultPinDialog
+│   ├── stores/                 # Pinia stores (ui, core, search, tech, media, vault, uploadQueue)
+│   └── types/                  # Interfaces y DTOs TypeScript
+├── src-tauri/
+│   ├── migrations/
+│   │   ├── 0001_initial_schema.sql
+│   │   └── 0002_flexible_placement.sql
 │   ├── src/
-│   │   ├── domain/             # Modelos y validaciones
-│   │   ├── infrastructure/     # SQLite, motor AVIF, normalizador, repositorios
-│   │   ├── application/        # Servicios de negocio, importer v1, backups/.dsbundle
+│   │   ├── domain/             # Entidades, inputs y validaciones
+│   │   ├── infrastructure/     # SQLite WAL/FTS5, normalizador Unicode, motor AVIF, os_utils y repositorios
+│   │   ├── application/        # Servicios de negocio, limpieza huérfanos, PIN, reset, importer_v1 y backups/
 │   │   └── commands/           # Comandos Tauri IPC
-│   └── tests/                  # Pruebas de integración Rust (SQLite en memoria y temporal)
-└── .github/workflows/          # CI (ci.yml) y Releases Windows/Linux (release.yml)
+│   └── tests/                  # 7 suites de pruebas de integración Rust (25 pruebas)
+├── package.json
+└── README.md
 ```
 
-## Requisitos y desarrollo
+---
+
+## Capturas
+
+<!--
+Agrega tus capturas en `docs/screenshots/` y descomenta este bloque cuando estén listas:
+
+| Tech | Media |
+| --- | --- |
+| ![Módulo Tech](docs/screenshots/tech.png) | ![Módulo Media](docs/screenshots/media.png) |
+
+| Vault | Respaldos |
+| --- | --- |
+| ![Módulo Vault](docs/screenshots/vault.png) | ![Respaldos y .dsbundle](docs/screenshots/backups.png) |
+-->
+
+*Pendiente de añadir capturas de pantalla en `docs/screenshots/`.*
+
+---
+
+## Desarrollo, pruebas y CI/CD
 
 ### Requisitos previos
 - **Node.js** 20+ (recomendado 22 LTS) y **npm**
 - **Rust** estable (`rustup`)
-- **Windows**: Visual Studio Build Tools (Desktop development with C++) y WebView2 (incluido en Windows 10/11).
+- **Windows**: Visual Studio Build Tools (*Desktop development with C++*) y WebView2.
 - **Linux (Ubuntu / Linux Mint / Debian)**:
   ```bash
   sudo apt-get update
@@ -50,26 +178,38 @@ Kiroku/
 
 ### Comandos principales
 ```bash
-# Instalar dependencias frontend
+# Instalar dependencias de frontend
 npm install
 
-# Ejecutar en modo desarrollo (ventana nativa Tauri + HMR)
+# Ejecutar Kiroku en modo desarrollo (ventana nativa Tauri + HMR)
 npm run tauri dev
 
-# Compilar frontend (TypeScript + Vite)
+# Validar tipos TypeScript y compilar bundle de producción del frontend
 npm run build
 
-# Ejecutar todas las pruebas de integración del backend Rust
+# Ejecutar toda la suite de pruebas de integración en Rust
 cargo test --manifest-path src-tauri/Cargo.toml
 
-# Generar instalador de producción (.exe NSIS en Windows / .deb y .AppImage en Linux)
+# Compilar instaladores nativos de producción
 npm run tauri build
 ```
 
-## Actualizar íconos personalizados
+### Suites de pruebas (`src-tauri/tests/`)
+`cargo test --manifest-path src-tauri/Cargo.toml` ejecuta **7 suites (25 pruebas de integración)** sobre SQLite en memoria y directorios temporales:
+- `db_and_search.rs` (5): migraciones, repositorios core, normalizador + FTS5 trigram, aislamiento de privacidad de Vault, importador v1 y passthrough AVIF.
+- `vault_tests.rs` (5): CRUD Vault, tags multilingües, detección de duplicados, papelera/restauración, aislamiento en búsqueda global y formateo de argumentos Windows Explorer.
+- `media_tests.rs` (3): árbol Media con conteos exactos, subtipos adaptativos, movimiento entre colecciones, búsqueda multilingüe, papelera y reindexación de tags.
+- `tech_tests.rs` (4): árbol de 4 niveles, asociaciones cruzadas entre temas, búsqueda en bloques de código, favoritos, colapso de bloques, papelera y galería.
+- `stabilization_4d_tests.rs` (3): limpieza de adjuntos huérfanos protegiendo Papelera, ubicación flexible ocultando nodos `is_system_default` y vinculación diferida `attach_cover_to_entity`.
+- `polish_4e_tests.rs` (3): vaciado en lote de papelera (`empty_trash`) en los 3 módulos, ciclo de vida completo de PIN con hash salteado y reinicio total conservando `app_settings`.
+- `backups_tests.rs` (2): respaldo incremental (`VACUUM INTO`, deduplicación AVIF, retención y staging de restauración) y exportación/inspección/importación `.dsbundle` con estrategias `skip` y `overwrite`.
 
-Para regenerar automáticamente todos los tamaños de ícono (`.ico`, `.icns`, `.png` para Windows, Linux y tray) a partir de un PNG cuadrado de alta resolución (`1024×1024`):
+### CI/CD (GitHub Actions)
+- **`.github/workflows/ci.yml`**: se ejecuta en `push` a `main` y en `pull_request` sobre `ubuntu-22.04`, verificando `npm ci && npm run build` y `cargo test`.
+- **`.github/workflows/release.yml`**: se dispara manualmente (`workflow_dispatch`) o al publicar una etiqueta `v*` (`git tag v2.0.0 && git push origin v2.0.0`). Compila instaladores en paralelo para `windows-latest` y `ubuntu-22.04` mediante `tauri-apps/tauri-action@v0` y crea un borrador de Release en GitHub.
 
+### Regenerar íconos de la aplicación
+A partir de un PNG cuadrado de `1024×1024`:
 ```bash
 npx tauri icon ruta/a/tu-icono-1024x1024.png
 ```

@@ -66,7 +66,18 @@ jobs:
         with:
           tagName: v__VERSION__
           releaseName: "Kiroku v__VERSION__"
-          releaseBody: "Instaladores multiplataforma de Kiroku (Windows NSIS .exe y Linux .deb / .AppImage)."
+          releaseBody: |
+            ## Cambios en esta versión
+            - _Describe aquí las novedades y correcciones de v__VERSION__._
+
+            ## ¿Qué archivo descargar?
+
+            | Sistema operativo | Archivo | Notas |
+            | --- | --- | --- |
+            | **Windows 10 / 11 (64-bit)** | `Kiroku___VERSION___x64-setup.exe` (NSIS) | Instalador recomendado (también disponible en `.msi`). |
+            | **Ubuntu / Linux Mint / Debian** | `Kiroku___VERSION___amd64.deb` | `sudo apt install ./Kiroku___VERSION___amd64.deb` |
+            | **Linux portable** | `Kiroku___VERSION___amd64.AppImage` | `chmod +x Kiroku___VERSION___amd64.AppImage && ./Kiroku___VERSION___amd64.AppImage` |
+            | **Fedora / RHEL / openSUSE** | `Kiroku___VERSION__-1.x86_64.rpm` | `sudo dnf install ./Kiroku___VERSION__-1.x86_64.rpm` |
           releaseDraft: true
           prerelease: false
           args: ${{ matrix.args }}
