@@ -1,0 +1,40 @@
+[package]
+name = "kiroku"
+version = "0.1.0"
+description = "Kiroku — Offline-first personal knowledge, media & vault desktop application"
+authors = ["Kiroku"]
+edition = "2021"
+
+[lib]
+name = "kiroku_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+test = false
+doctest = false
+
+[[bin]]
+name = "kiroku"
+path = "src/main.rs"
+test = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["protocol-asset"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
+tauri-plugin-log = "2"
+log = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "tiff", "ico", "qoi", "rayon"] }
+ravif = { version = "0.11", default-features = false, features = ["threading"] }
+rgb = "0.8"
+sha2 = "0.10"
+hex = "0.4"
+sqlx = { version = "0.8", features = ["runtime-tokio", "sqlite", "migrate"] }
+uuid = { version = "1", features = ["v7", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+unicode-normalization = "0.1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
