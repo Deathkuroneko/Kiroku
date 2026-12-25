@@ -6,7 +6,7 @@ use sqlx::{FromRow, SqlitePool};
 use tauri::AppHandle;
 
 use crate::application::attachment_cleanup;
-use crate::domain::common::PageResponse;
+use crate::domain::common::{now_iso, PageResponse};
 use crate::domain::core::Tag;
 use crate::domain::search::SearchIndexEntry;
 use crate::domain::vault::{
@@ -14,7 +14,7 @@ use crate::domain::vault::{
 };
 use crate::infrastructure::db::text_normalizer::build_searchable_text;
 use crate::infrastructure::paths::app_data_root;
-use crate::infrastructure::repositories::{search_repo, vault_repo};
+use crate::infrastructure::repositories::{search_repo, tombstones_repo, vault_repo};
 
 pub async fn list_paginated(
     pool: &SqlitePool,
@@ -53,6 +53,7 @@ pub async fn save_item_with_data_dir(
     };
 
     let saved = vault_repo::save_item(pool, id_opt, input).await?;
+    tombstones_repo::clear_tombstone(pool, "vault", &saved.id).await?;
     reindex_vault_item(pool, &saved).await?;
 
     if let Some(prev_id) = prev_attachment_id {
@@ -72,6 +73,7 @@ pub async fn save_item_with_data_dir(
 pub async fn soft_delete(pool: &SqlitePool, id: &str) -> Result<bool, String> {
     let removed = vault_repo::soft_delete(pool, id).await?;
     if removed {
+        tombstones_repo::record_tombstone(pool, "vault", id, &now_iso()).await?;
         let _ = search_repo::delete_index_entry(pool, id).await?;
     }
     Ok(removed)
@@ -87,6 +89,7 @@ pub async fn restore_from_trash(
 ) -> Result<Option<VaultItemDto>, String> {
     let restored = vault_repo::restore_from_trash(pool, id).await?;
     if let Some(ref item) = restored {
+        tombstones_repo::clear_tombstone(pool, "vault", &item.id).await?;
         reindex_vault_item(pool, item).await?;
     }
     Ok(restored)
@@ -111,6 +114,7 @@ pub async fn hard_delete_with_data_dir(
 
     let removed = vault_repo::hard_delete(pool, id).await?;
     if removed {
+        tombstones_repo::record_tombstone(pool, "vault", id, &now_iso()).await?;
         let _ = search_repo::delete_index_entry(pool, id).await?;
         if let Some(prev_id) = prev_attachment_id {
             let _ = attachment_cleanup::delete_attachment_if_orphan_in_dir(
@@ -155,13 +159,17 @@ pub async fn empty_trash_with_data_dir(
         .await
         .map_err(|e| format!("Error confirmando vaciado de papelera Vault: {}", e))?;
 
+    let now = now_iso();
+    let mut removed_ids = Vec::with_capacity(rows.len());
     let mut att_ids = HashSet::new();
     for (item_id, att_opt) in rows {
         let _ = search_repo::delete_index_entry(pool, &item_id).await?;
+        removed_ids.push(item_id);
         if let Some(att_id) = att_opt {
             att_ids.insert(att_id);
         }
     }
+    tombstones_repo::record_tombstones_batch(pool, "vault", &removed_ids, &now).await?;
     for att_id in att_ids {
         let _ = attachment_cleanup::delete_attachment_if_orphan_in_dir(pool, data_dir, &att_id)
             .await?;

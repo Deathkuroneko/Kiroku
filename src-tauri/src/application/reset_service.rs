@@ -59,6 +59,7 @@ pub async fn reset_all_library_data_in_dir(
 
     let statements = [
         "DELETE FROM search_index",
+        "DELETE FROM deletion_tombstones",
         "DELETE FROM tech_snippet_blocks",
         "DELETE FROM tech_snippets",
         "DELETE FROM tech_subtitle_links",

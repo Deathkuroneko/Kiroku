@@ -5,7 +5,7 @@ use sqlx::SqlitePool;
 use tauri::AppHandle;
 
 use crate::application::attachment_cleanup;
-use crate::domain::common::PageResponse;
+use crate::domain::common::{now_iso, PageResponse};
 use crate::domain::search::SearchIndexEntry;
 use crate::domain::tech::{
     TechCategory, TechCategoryInput, TechGalleryItem, TechLinkedSubtitleRef, TechListQuery,
@@ -14,7 +14,7 @@ use crate::domain::tech::{
 };
 use crate::infrastructure::db::text_normalizer::build_searchable_text;
 use crate::infrastructure::paths::app_data_root;
-use crate::infrastructure::repositories::{search_repo, tech_repo};
+use crate::infrastructure::repositories::{search_repo, tech_repo, tombstones_repo};
 
 pub async fn get_tree(pool: &SqlitePool) -> Result<Vec<TechTitleNode>, String> {
     tech_repo::list_tree(pool).await
@@ -34,6 +34,8 @@ pub async fn save_title(
 
 pub async fn delete_title(pool: &SqlitePool, id: &str) -> Result<u64, String> {
     let ids = tech_repo::soft_delete_title(pool, id).await?;
+    let now = now_iso();
+    tombstones_repo::record_tombstones_batch(pool, "tech", &ids, &now).await?;
     for snip_id in &ids {
         let _ = search_repo::delete_index_entry(pool, snip_id).await?;
     }
@@ -58,6 +60,8 @@ pub async fn save_category(
 
 pub async fn delete_category(pool: &SqlitePool, id: &str) -> Result<u64, String> {
     let ids = tech_repo::soft_delete_category(pool, id).await?;
+    let now = now_iso();
+    tombstones_repo::record_tombstones_batch(pool, "tech", &ids, &now).await?;
     for snip_id in &ids {
         let _ = search_repo::delete_index_entry(pool, snip_id).await?;
     }
@@ -86,6 +90,8 @@ pub async fn save_subtitle(
 
 pub async fn delete_subtitle(pool: &SqlitePool, id: &str) -> Result<u64, String> {
     let ids = tech_repo::soft_delete_subtitle(pool, id).await?;
+    let now = now_iso();
+    tombstones_repo::record_tombstones_batch(pool, "tech", &ids, &now).await?;
     for snip_id in &ids {
         let _ = search_repo::delete_index_entry(pool, snip_id).await?;
     }
@@ -150,6 +156,7 @@ pub async fn save_snippet_with_data_dir(
     };
 
     let saved = tech_repo::save_snippet(pool, id_opt, input).await?;
+    tombstones_repo::clear_tombstone(pool, "tech", &saved.id).await?;
     reindex_tech_snippet(pool, &saved).await?;
 
     if let Some(prev_id) = prev_attachment_id {
@@ -177,6 +184,7 @@ pub async fn toggle_block_collapsed(pool: &SqlitePool, block_id: &str) -> Result
 pub async fn soft_delete_snippet(pool: &SqlitePool, id: &str) -> Result<bool, String> {
     let removed = tech_repo::soft_delete_snippet(pool, id).await?;
     if removed {
+        tombstones_repo::record_tombstone(pool, "tech", id, &now_iso()).await?;
         let _ = search_repo::delete_index_entry(pool, id).await?;
     }
     Ok(removed)
@@ -189,6 +197,7 @@ pub async fn list_trash(pool: &SqlitePool) -> Result<Vec<TechSnippetDto>, String
 pub async fn restore_snippet(pool: &SqlitePool, id: &str) -> Result<Option<TechSnippetDto>, String> {
     let restored = tech_repo::restore_snippet(pool, id).await?;
     if let Some(ref snip) = restored {
+        tombstones_repo::clear_tombstone(pool, "tech", &snip.id).await?;
         reindex_tech_snippet(pool, snip).await?;
     }
     Ok(restored)
@@ -213,6 +222,7 @@ pub async fn hard_delete_snippet_with_data_dir(
 
     let removed = tech_repo::hard_delete_snippet(pool, id).await?;
     if removed {
+        tombstones_repo::record_tombstone(pool, "tech", id, &now_iso()).await?;
         let _ = search_repo::delete_index_entry(pool, id).await?;
         if let Some(prev_id) = prev_attachment_id {
             let _ = attachment_cleanup::delete_attachment_if_orphan_in_dir(
@@ -278,13 +288,17 @@ pub async fn empty_trash_with_data_dir(
         .await
         .map_err(|e| format!("Error confirmando vaciado de papelera Tech: {}", e))?;
 
+    let now = now_iso();
+    let mut removed_ids = Vec::with_capacity(rows.len());
     let mut att_ids = HashSet::new();
     for (snip_id, att_opt) in rows {
         let _ = search_repo::delete_index_entry(pool, &snip_id).await?;
+        removed_ids.push(snip_id);
         if let Some(att_id) = att_opt {
             att_ids.insert(att_id);
         }
     }
+    tombstones_repo::record_tombstones_batch(pool, "tech", &removed_ids, &now).await?;
     for att_id in att_ids {
         let _ = attachment_cleanup::delete_attachment_if_orphan_in_dir(pool, data_dir, &att_id)
             .await?;

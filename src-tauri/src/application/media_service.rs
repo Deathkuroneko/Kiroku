@@ -6,7 +6,7 @@ use sqlx::SqlitePool;
 use tauri::AppHandle;
 
 use crate::application::attachment_cleanup;
-use crate::domain::common::PageResponse;
+use crate::domain::common::{now_iso, PageResponse};
 use crate::domain::core::Tag;
 use crate::domain::media::{
     MediaCollection, MediaCollectionInput, MediaItemDto, MediaItemInput, MediaListQuery,
@@ -15,7 +15,7 @@ use crate::domain::media::{
 use crate::domain::search::SearchIndexEntry;
 use crate::infrastructure::db::text_normalizer::build_searchable_text;
 use crate::infrastructure::paths::app_data_root;
-use crate::infrastructure::repositories::{media_repo, search_repo};
+use crate::infrastructure::repositories::{media_repo, search_repo, tombstones_repo};
 
 pub async fn get_tree(pool: &SqlitePool) -> Result<Vec<MediaTitleNode>, String> {
     media_repo::list_tree(pool).await
@@ -35,6 +35,8 @@ pub async fn save_title(
 
 pub async fn delete_title(pool: &SqlitePool, id: &str) -> Result<u64, String> {
     let item_ids = media_repo::soft_delete_title(pool, id).await?;
+    let now = now_iso();
+    tombstones_repo::record_tombstones_batch(pool, "media", &item_ids, &now).await?;
     for item_id in &item_ids {
         let _ = search_repo::delete_index_entry(pool, item_id).await?;
     }
@@ -59,6 +61,8 @@ pub async fn save_collection(
 
 pub async fn delete_collection(pool: &SqlitePool, id: &str) -> Result<u64, String> {
     let item_ids = media_repo::soft_delete_collection(pool, id).await?;
+    let now = now_iso();
+    tombstones_repo::record_tombstones_batch(pool, "media", &item_ids, &now).await?;
     for item_id in &item_ids {
         let _ = search_repo::delete_index_entry(pool, item_id).await?;
     }
@@ -110,6 +114,7 @@ pub async fn save_item_with_data_dir(
     };
 
     let saved = media_repo::save_item(pool, id_opt, input).await?;
+    tombstones_repo::clear_tombstone(pool, "media", &saved.id).await?;
     reindex_media_item(pool, &saved).await?;
 
     if let Some(prev_id) = prev_attachment_id {
@@ -129,6 +134,7 @@ pub async fn save_item_with_data_dir(
 pub async fn soft_delete_item(pool: &SqlitePool, id: &str) -> Result<bool, String> {
     let removed = media_repo::soft_delete_item(pool, id).await?;
     if removed {
+        tombstones_repo::record_tombstone(pool, "media", id, &now_iso()).await?;
         let _ = search_repo::delete_index_entry(pool, id).await?;
     }
     Ok(removed)
@@ -145,6 +151,7 @@ pub async fn restore_item(
 ) -> Result<Option<MediaItemDto>, String> {
     let restored = media_repo::restore_item(pool, id, target_collection_id).await?;
     if let Some(ref item) = restored {
+        tombstones_repo::clear_tombstone(pool, "media", &item.id).await?;
         reindex_media_item(pool, item).await?;
     }
     Ok(restored)
@@ -169,6 +176,7 @@ pub async fn hard_delete_item_with_data_dir(
 
     let removed = media_repo::hard_delete_item(pool, id).await?;
     if removed {
+        tombstones_repo::record_tombstone(pool, "media", id, &now_iso()).await?;
         let _ = search_repo::delete_index_entry(pool, id).await?;
         if let Some(prev_id) = prev_attachment_id {
             let _ = attachment_cleanup::delete_attachment_if_orphan_in_dir(
@@ -227,13 +235,17 @@ pub async fn empty_trash_with_data_dir(
         .await
         .map_err(|e| format!("Error confirmando vaciado de papelera Media: {}", e))?;
 
+    let now = now_iso();
+    let mut removed_ids = Vec::with_capacity(rows.len());
     let mut att_ids = HashSet::new();
     for (item_id, att_opt) in rows {
         let _ = search_repo::delete_index_entry(pool, &item_id).await?;
+        removed_ids.push(item_id);
         if let Some(att_id) = att_opt {
             att_ids.insert(att_id);
         }
     }
+    tombstones_repo::record_tombstones_batch(pool, "media", &removed_ids, &now).await?;
     for att_id in att_ids {
         let _ = attachment_cleanup::delete_attachment_if_orphan_in_dir(pool, data_dir, &att_id)
             .await?;

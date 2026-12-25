@@ -33,7 +33,9 @@ import {
   isTauriRuntime,
   onBackupProgress,
 } from "@/api";
+import { useUiStore } from "@/stores/useUiStore";
 
+const ui = useUiStore();
 const toast = useToast();
 const confirm = useConfirm();
 
@@ -86,6 +88,7 @@ async function handleSaveConfig() {
   savingCfg.value = true;
   try {
     config.value = await backupSaveConfig(config.value);
+    void ui.refreshBackupHealth();
     toast.add({
       severity: "success",
       summary: "Configuración guardada",
@@ -126,6 +129,7 @@ async function handleRunBackup() {
     lastReport.value = report;
     config.value.last_backup_at = report.completed_at;
     config.value.last_snapshot_path = report.snapshot_path;
+    void ui.refreshBackupHealth();
     toast.add({
       severity: "success",
       summary: "Respaldo incremental completado",

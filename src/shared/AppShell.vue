@@ -10,6 +10,8 @@ import {
   Eye,
   EyeOff,
   Film,
+  HardDrive,
+  LayoutDashboard,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
@@ -21,6 +23,7 @@ import {
 import { useUiStore, type AppSection } from "@/stores/useUiStore";
 import { useCoreStore } from "@/stores/useCoreStore";
 import { useAssetUrl } from "@/shared/composables/useAssetUrl";
+import { formatRelativeDateTime, isBackupFresh } from "@/shared/utils/formatters";
 import GlobalSearchBar from "@/shared/components/GlobalSearchBar.vue";
 import UploadQueueBanner from "@/shared/components/UploadQueueBanner.vue";
 import VaultPinDialog from "@/shared/components/VaultPinDialog.vue";
@@ -41,6 +44,7 @@ const allNavItems: NavItem[] = [
   { id: "tech", label: "Tech", icon: Code2, group: "primary" },
   { id: "media", label: "Media", icon: Film, group: "primary" },
   { id: "vault", label: "Vault", icon: ShieldCheck, group: "primary", privateOnly: true },
+  { id: "overview", label: "Resumen", icon: LayoutDashboard, group: "system" },
   { id: "backups", label: "Respaldos", icon: Archive, group: "system" },
   { id: "settings", label: "Configuración", icon: Settings, group: "system" },
 ];
@@ -52,6 +56,16 @@ const primaryNav = computed(() =>
 );
 
 const systemNav = computed(() => allNavItems.filter((item) => item.group === "system"));
+
+const backupIsHealthy = computed(() =>
+  isBackupFresh(ui.backupHealth?.last_backup_at, 7),
+);
+
+const backupStatusLabel = computed(() => {
+  const last = ui.backupHealth?.last_backup_at;
+  if (!last) return "Sin respaldo aún";
+  return `Último respaldo: ${formatRelativeDateTime(last)}`;
+});
 
 useEventListener(window, "keydown", (event: KeyboardEvent) => {
   if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "h") {
@@ -142,63 +156,96 @@ onMounted(() => {
           </button>
         </div>
 
-        <div class="flex flex-col gap-1 border-t border-surface-200 pt-3 dark:border-surface-800">
-          <p
-            v-if="!ui.sidebarCollapsed"
-            class="px-2.5 pb-1 text-[11px] font-medium tracking-wider text-surface-400 uppercase dark:text-surface-500"
-          >
-            Sistema
-          </p>
+        <div class="flex flex-col gap-1">
+          <!-- Passive Incremental Backup Status Indicator -->
           <button
-            v-for="item in systemNav"
-            :key="item.id"
             type="button"
-            v-tooltip.right="ui.sidebarCollapsed ? item.label : undefined"
+            :title="backupStatusLabel"
+            v-tooltip.right="ui.sidebarCollapsed ? backupStatusLabel : undefined"
             :class="[
-              'flex w-full cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors',
-              ui.sidebarCollapsed ? 'justify-center' : 'justify-start',
-              ui.activeSection === item.id
-                ? 'bg-primary-500/12 text-primary-600 dark:bg-primary-400/15 dark:text-primary-300'
-                : 'text-surface-600 hover:bg-surface-100 hover:text-surface-900 dark:text-surface-400 dark:hover:bg-surface-800 dark:hover:text-surface-100',
+              'mb-2 flex w-full cursor-pointer items-center rounded-lg border border-surface-200/80 bg-surface-50/80 text-surface-600 transition-colors hover:border-surface-300 hover:bg-surface-100 hover:text-surface-900 dark:border-surface-800 dark:bg-surface-950/60 dark:text-surface-400 dark:hover:border-surface-700 dark:hover:bg-surface-800/80 dark:hover:text-surface-200',
+              ui.sidebarCollapsed ? 'relative justify-center p-2' : 'gap-2 px-2.5 py-1.5',
             ]"
-            @click="ui.setActiveSection(item.id)"
+            @click="ui.setActiveSection('backups')"
           >
-            <component :is="item.icon" class="h-4 w-4 shrink-0" />
-            <span v-if="!ui.sidebarCollapsed" class="truncate">{{ item.label }}</span>
+            <template v-if="ui.sidebarCollapsed">
+              <HardDrive class="h-4 w-4 shrink-0" />
+              <span
+                :class="[
+                  'absolute top-1.5 right-1.5 h-2 w-2 rounded-full',
+                  backupIsHealthy ? 'bg-emerald-500' : 'bg-amber-500',
+                ]"
+              />
+            </template>
+            <template v-else>
+              <span
+                :class="[
+                  'h-2 w-2 shrink-0 rounded-full',
+                  backupIsHealthy ? 'bg-emerald-500' : 'bg-amber-500',
+                ]"
+              />
+              <span class="truncate text-[11px] font-medium">{{ backupStatusLabel }}</span>
+            </template>
           </button>
 
-          <button
-            type="button"
-            v-tooltip.right="
-              ui.sidebarCollapsed
-                ? ui.privacyMode
-                  ? 'Modo Privacidad activo (Ctrl+Shift+H)'
-                  : 'Activar Modo Privacidad (Ctrl+Shift+H)'
-                : undefined
-            "
-            :class="[
-              'mt-1 flex w-full cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors',
-              ui.sidebarCollapsed ? 'justify-center' : 'justify-between',
-              ui.privacyMode
-                ? 'bg-amber-500/15 text-amber-600 dark:text-amber-300'
-                : 'text-surface-500 hover:bg-surface-100 hover:text-surface-800 dark:text-surface-400 dark:hover:bg-surface-800 dark:hover:text-surface-200',
-            ]"
-            @click="ui.toggleVaultVisibility()"
-          >
-            <span class="flex items-center gap-2.5">
-              <EyeOff v-if="ui.privacyMode" class="h-4 w-4 shrink-0" />
-              <Eye v-else class="h-4 w-4 shrink-0" />
-              <span v-if="!ui.sidebarCollapsed">
-                {{ ui.privacyMode ? "Privacidad ON" : "Privacidad OFF" }}
-              </span>
-            </span>
-            <kbd
+          <div class="flex flex-col gap-1 border-t border-surface-200 pt-3 dark:border-surface-800">
+            <p
               v-if="!ui.sidebarCollapsed"
-              class="rounded border border-surface-300 px-1.5 py-0.5 font-mono text-[10px] text-surface-500 dark:border-surface-700 dark:text-surface-400"
+              class="px-2.5 pb-1 text-[11px] font-medium tracking-wider text-surface-400 uppercase dark:text-surface-500"
             >
-              Ctrl+⇧+H
-            </kbd>
-          </button>
+              Sistema
+            </p>
+            <button
+              v-for="item in systemNav"
+              :key="item.id"
+              type="button"
+              v-tooltip.right="ui.sidebarCollapsed ? item.label : undefined"
+              :class="[
+                'flex w-full cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors',
+                ui.sidebarCollapsed ? 'justify-center' : 'justify-start',
+                ui.activeSection === item.id
+                  ? 'bg-primary-500/12 text-primary-600 dark:bg-primary-400/15 dark:text-primary-300'
+                  : 'text-surface-600 hover:bg-surface-100 hover:text-surface-900 dark:text-surface-400 dark:hover:bg-surface-800 dark:hover:text-surface-100',
+              ]"
+              @click="ui.setActiveSection(item.id)"
+            >
+              <component :is="item.icon" class="h-4 w-4 shrink-0" />
+              <span v-if="!ui.sidebarCollapsed" class="truncate">{{ item.label }}</span>
+            </button>
+
+            <button
+              type="button"
+              v-tooltip.right="
+                ui.sidebarCollapsed
+                  ? ui.privacyMode
+                    ? 'Modo Privacidad activo (Ctrl+Shift+H)'
+                    : 'Activar Modo Privacidad (Ctrl+Shift+H)'
+                  : undefined
+              "
+              :class="[
+                'mt-1 flex w-full cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors',
+                ui.sidebarCollapsed ? 'justify-center' : 'justify-between',
+                ui.privacyMode
+                  ? 'bg-amber-500/15 text-amber-600 dark:text-amber-300'
+                  : 'text-surface-500 hover:bg-surface-100 hover:text-surface-800 dark:text-surface-400 dark:hover:bg-surface-800 dark:hover:text-surface-200',
+              ]"
+              @click="ui.toggleVaultVisibility()"
+            >
+              <span class="flex items-center gap-2.5">
+                <EyeOff v-if="ui.privacyMode" class="h-4 w-4 shrink-0" />
+                <Eye v-else class="h-4 w-4 shrink-0" />
+                <span v-if="!ui.sidebarCollapsed">
+                  {{ ui.privacyMode ? "Privacidad ON" : "Privacidad OFF" }}
+                </span>
+              </span>
+              <kbd
+                v-if="!ui.sidebarCollapsed"
+                class="rounded border border-surface-300 px-1.5 py-0.5 font-mono text-[10px] text-surface-500 dark:border-surface-700 dark:text-surface-400"
+              >
+                Ctrl+⇧+H
+              </kbd>
+            </button>
+          </div>
         </div>
       </nav>
     </aside>

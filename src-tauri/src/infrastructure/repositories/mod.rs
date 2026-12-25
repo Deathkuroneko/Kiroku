@@ -5,4 +5,5 @@ pub mod settings_repo;
 pub mod storage_roots_repo;
 pub mod tags_repo;
 pub mod tech_repo;
+pub mod tombstones_repo;
 pub mod vault_repo;

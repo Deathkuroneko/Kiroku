@@ -3,11 +3,13 @@ use std::path::Path;
 use tauri::{AppHandle, State};
 
 use crate::application::backups::bundle_models::{
-    BackupConfig, BundleExportReport, BundleExportRequest, BundleImportReport,
-    BundleImportStrategy, BundleManifest, IncrementalBackupReport, RestoreStageReport,
-    SelectableItemsResponse,
+    BackupConfig, BundleDiscardRef, BundleExportReport, BundleExportRequest, BundleImportPreview,
+    BundleImportReport, BundleImportStrategy, BundleManifest, IncrementalBackupReport,
+    RestoreStageReport, SelectableItemsResponse,
 };
-use crate::application::backups::{bundle_export, bundle_import, incremental, selectable};
+use crate::application::backups::{
+    bundle_export, bundle_import, bundle_reconcile, incremental, selectable,
+};
 use crate::infrastructure::db::DbState;
 
 #[tauri::command]
@@ -62,13 +64,38 @@ pub async fn bundle_inspect(bundle_path: String) -> Result<BundleManifest, Strin
 }
 
 #[tauri::command]
+pub async fn bundle_preview_import(
+    db: State<'_, DbState>,
+    bundle_path: String,
+    include_vault: bool,
+) -> Result<BundleImportPreview, String> {
+    bundle_reconcile::preview_dsbundle_import(&db.pool, Path::new(bundle_path.trim()), include_vault)
+        .await
+}
+
+#[tauri::command]
 pub async fn bundle_import(
     app: AppHandle,
     db: State<'_, DbState>,
     bundle_path: String,
     strategy: BundleImportStrategy,
+    discard_items: Option<Vec<BundleDiscardRef>>,
+    skip_incoming_items: Option<Vec<BundleDiscardRef>>,
+    include_vault: Option<bool>,
 ) -> Result<BundleImportReport, String> {
-    bundle_import::import_dsbundle(&db.pool, &app, Path::new(bundle_path.trim()), strategy).await
+    let discards = discard_items.unwrap_or_default();
+    let skips = skip_incoming_items.unwrap_or_default();
+    let allow_vault = include_vault.unwrap_or(false);
+    bundle_import::import_dsbundle(
+        &db.pool,
+        &app,
+        Path::new(bundle_path.trim()),
+        strategy,
+        &discards,
+        &skips,
+        allow_vault,
+    )
+    .await
 }
 
 #[tauri::command]

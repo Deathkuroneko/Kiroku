@@ -16,7 +16,7 @@ import {
 
 import type { Attachment, AttachmentCategory } from "@/types/core";
 import { isTauriRuntime, openAppDataDir, sweepOrphanAttachments } from "@/api";
-import { useUiStore, type UiScale } from "@/stores/useUiStore";
+import { useUiStore, type DefaultStartView, type UiScale } from "@/stores/useUiStore";
 import { useAssetUrl } from "@/shared/composables/useAssetUrl";
 import CoverUploader from "@/shared/components/CoverUploader.vue";
 import VaultPinSettingsSection from "@/features/settings/components/VaultPinSettingsSection.vue";
@@ -37,6 +37,11 @@ const scaleOptions: { value: UiScale; label: string }[] = [
   { value: 100, label: "100% Normal" },
   { value: 110, label: "110% Grande" },
   { value: 120, label: "120% Muy grande" },
+];
+const startViewOptions: { value: DefaultStartView; label: string }[] = [
+  { value: "tech", label: "Tech" },
+  { value: "media", label: "Media" },
+  { value: "overview", label: "Resumen" },
 ];
 
 async function handleSweepOrphans() {
@@ -169,6 +174,31 @@ onMounted(() => {
                 : 'text-surface-600 hover:text-surface-900 dark:text-surface-400 dark:hover:text-surface-100',
             ]"
             @click="ui.setUiScale(opt.value)"
+          >
+            {{ opt.label }}
+          </button>
+        </div>
+      </div>
+
+      <div class="border-t border-surface-200 pt-3.5 dark:border-surface-800">
+        <p class="text-xs font-semibold text-surface-800 dark:text-surface-100">
+          Pantalla de inicio
+        </p>
+        <p class="mt-0.5 text-xs text-surface-500 dark:text-surface-400">
+          Elige qué sección se abrirá automáticamente al iniciar Kiroku.
+        </p>
+        <div class="mt-2.5 inline-flex flex-wrap gap-1.5 rounded-xl border border-surface-200 bg-surface-100/80 p-1 dark:border-surface-800 dark:bg-surface-950/70">
+          <button
+            v-for="opt in startViewOptions"
+            :key="opt.value"
+            type="button"
+            :class="[
+              'cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium transition-all',
+              ui.defaultStartView === opt.value
+                ? 'bg-surface-0 text-primary-600 shadow-xs dark:bg-surface-800 dark:text-primary-300'
+                : 'text-surface-600 hover:text-surface-900 dark:text-surface-400 dark:hover:text-surface-100',
+            ]"
+            @click="ui.setDefaultStartView(opt.value)"
           >
             {{ opt.label }}
           </button>

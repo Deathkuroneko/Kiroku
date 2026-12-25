@@ -3,8 +3,10 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   BackupConfig,
   BackupProgressPayload,
+  BundleDiscardRef,
   BundleExportReport,
   BundleExportRequest,
+  BundleImportPreview,
   BundleImportReport,
   BundleImportStrategy,
   BundleManifest,
@@ -55,12 +57,33 @@ export async function bundleInspect(bundlePath: string): Promise<BundleManifest>
   return invoke<BundleManifest>("bundle_inspect", { bundlePath });
 }
 
+export async function previewDsbundleImport(
+  bundlePath: string,
+  includeVault: boolean,
+): Promise<BundleImportPreview> {
+  return invoke<BundleImportPreview>("bundle_preview_import", {
+    bundlePath,
+    includeVault,
+  });
+}
+
 export async function bundleImport(
   bundlePath: string,
   strategy: BundleImportStrategy,
+  discardItems: BundleDiscardRef[] = [],
+  includeVault = false,
+  skipIncomingItems: BundleDiscardRef[] = [],
 ): Promise<BundleImportReport> {
-  return invoke<BundleImportReport>("bundle_import", { bundlePath, strategy });
+  return invoke<BundleImportReport>("bundle_import", {
+    bundlePath,
+    strategy,
+    discardItems,
+    skipIncomingItems,
+    includeVault,
+  });
 }
+
+export const importDsbundle = bundleImport;
 
 export async function bundleListSelectableItems(
   includeVault: boolean,

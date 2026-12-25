@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::Path;
@@ -10,11 +10,12 @@ use zip::{CompressionMethod, ZipWriter};
 
 use super::bundle_models::{
     BundleCounts, BundleExportReport, BundleExportRequest, BundleManifest, BundlePayload,
-    BundleScope, BundleTechSubtitleLinkRow, BUNDLE_FORMAT_VERSION,
+    BundleScope, BundleTechSubtitleLinkRow, BundleTombstone, BUNDLE_FORMAT_VERSION,
 };
 use super::incremental::emit_backup_progress;
 use crate::domain::common::now_iso;
 use crate::infrastructure::paths::{app_data_root, normalize_relative_path};
+use crate::infrastructure::repositories::tombstones_repo;
 
 async fn fetch_by_ids<T>(
     pool: &SqlitePool,
@@ -388,6 +389,100 @@ async fn load_dependencies(
     Ok(())
 }
 
+async fn load_tombstones(
+    pool: &SqlitePool,
+    req: &BundleExportRequest,
+    payload: &mut BundlePayload,
+) -> Result<(), String> {
+    if req.scope == BundleScope::Custom {
+        payload.tombstones = Vec::new();
+        return Ok(());
+    }
+
+    let mut modules: Vec<&str> = Vec::new();
+    match req.scope {
+        BundleScope::All => {
+            modules.push("tech");
+            modules.push("media");
+            if req.include_vault {
+                modules.push("vault");
+            }
+        }
+        BundleScope::Tech => modules.push("tech"),
+        BundleScope::Media => modules.push("media"),
+        BundleScope::Vault => {
+            if req.include_vault {
+                modules.push("vault");
+            }
+        }
+        BundleScope::Custom => {}
+    }
+    if modules.is_empty() {
+        return Ok(());
+    }
+
+    let mut active_keys: HashSet<(String, String)> = HashSet::new();
+    for s in &payload.tech_snippets {
+        active_keys.insert(("tech".into(), s.id.clone()));
+    }
+    for m in &payload.media_items {
+        active_keys.insert(("media".into(), m.id.clone()));
+    }
+    for v in &payload.vault_items {
+        active_keys.insert(("vault".into(), v.id.clone()));
+    }
+
+    let mut merged: HashMap<(String, String), String> = HashMap::new();
+    let stored = tombstones_repo::list_tombstones_for_modules(pool, &modules).await?;
+    for t in stored {
+        let key = (t.module, t.entity_id);
+        if !active_keys.contains(&key) {
+            merged.insert(key, t.deleted_at);
+        }
+    }
+
+    // Also include items currently in Trash (`deleted_at IS NOT NULL`) to cover
+    // items trashed before migration 0003.
+    for module in &modules {
+        let sql = match *module {
+            "tech" => "SELECT id, deleted_at FROM tech_snippets WHERE deleted_at IS NOT NULL",
+            "media" => "SELECT id, deleted_at FROM media_items WHERE deleted_at IS NOT NULL",
+            "vault" => "SELECT id, deleted_at FROM vault_items WHERE deleted_at IS NOT NULL",
+            _ => continue,
+        };
+        let rows: Vec<(String, String)> = sqlx::query_as(sql)
+            .fetch_all(pool)
+            .await
+            .map_err(|e| format!("Error consultando papelera de '{}' para lápidas: {}", module, e))?;
+        for (id, deleted_at) in rows {
+            let key = ((*module).to_string(), id);
+            if active_keys.contains(&key) {
+                continue;
+            }
+            merged
+                .entry(key)
+                .and_modify(|existing| {
+                    if deleted_at > *existing {
+                        *existing = deleted_at.clone();
+                    }
+                })
+                .or_insert(deleted_at);
+        }
+    }
+
+    let mut out: Vec<BundleTombstone> = merged
+        .into_iter()
+        .map(|((module, entity_id), deleted_at)| BundleTombstone {
+            entity_id,
+            module,
+            deleted_at,
+        })
+        .collect();
+    out.sort_by(|a, b| b.deleted_at.cmp(&a.deleted_at));
+    payload.tombstones = out;
+    Ok(())
+}
+
 pub async fn export_dsbundle_in_dir(
     pool: &SqlitePool,
     app: Option<&AppHandle>,
@@ -407,13 +502,20 @@ pub async fn export_dsbundle_in_dir(
     load_media_slice(pool, req, &mut payload).await?;
     load_vault_slice(pool, req, &mut payload).await?;
     load_dependencies(pool, req, &mut payload).await?;
+    load_tombstones(pool, req, &mut payload).await?;
+
+    let includes_vault = match req.scope {
+        BundleScope::All | BundleScope::Vault => req.include_vault,
+        BundleScope::Custom => req.include_vault && !payload.vault_items.is_empty(),
+        BundleScope::Tech | BundleScope::Media => false,
+    };
 
     let manifest = BundleManifest {
         format_version: BUNDLE_FORMAT_VERSION,
         app: "Kiroku".into(),
         exported_at: now_iso(),
         scope: req.scope,
-        includes_vault: req.include_vault && !payload.vault_items.is_empty(),
+        includes_vault,
         includes_images: req.include_images,
         counts: BundleCounts {
             tech_titles: payload.tech_titles.len() as u64,

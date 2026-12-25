@@ -46,6 +46,8 @@ pub fn run() {
             system_commands::open_app_data_dir,
             system_commands::open_external_url,
             system_commands::inspect_file_metadata,
+            system_commands::system_get_overview,
+            system_commands::system_get_backup_health,
             core_commands::list_storage_roots,
             core_commands::create_storage_root,
             core_commands::update_storage_root,
@@ -120,6 +122,7 @@ pub fn run() {
             backup_commands::app_restart,
             backup_commands::bundle_export,
             backup_commands::bundle_inspect,
+            backup_commands::bundle_preview_import,
             backup_commands::bundle_import,
             backup_commands::bundle_list_selectable_items,
         ])

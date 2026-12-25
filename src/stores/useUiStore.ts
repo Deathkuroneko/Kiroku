@@ -1,27 +1,47 @@
 import { computed, ref, watch } from "vue";
 import { defineStore } from "pinia";
 import { useStorage } from "@vueuse/core";
-import { getSetting, isTauriRuntime, privacyGetPinStatus, setSetting } from "@/api";
+import type { BackupHealthDto } from "@/types/system";
+import {
+  getBackupHealth,
+  getSetting,
+  isTauriRuntime,
+  privacyGetPinStatus,
+  setSetting,
+} from "@/api";
 
-export type AppSection = "tech" | "media" | "vault" | "backups" | "settings" | "search";
+export type AppSection =
+  | "tech"
+  | "media"
+  | "vault"
+  | "overview"
+  | "backups"
+  | "settings"
+  | "search";
+export type DefaultStartView = "tech" | "media" | "overview";
 export type ThemeMode = "dark" | "light";
 export type UiScale = 90 | 100 | 110 | 120;
 
 const SETTING_THEME_KEY = "ui.theme";
 const SETTING_SIDEBAR_KEY = "ui.sidebarCollapsed";
 const SETTING_UI_SCALE_KEY = "ui_scale";
+const SETTING_START_VIEW_KEY = "default_start_view";
 
 const VALID_SCALES: UiScale[] = [90, 100, 110, 120];
+const VALID_START_VIEWS: DefaultStartView[] = ["tech", "media", "overview"];
 
 export const useUiStore = defineStore("ui", () => {
   const theme = useStorage<ThemeMode>("kiroku:theme", "dark");
   const uiScale = useStorage<UiScale>("kiroku:ui-scale", 100);
+  const defaultStartView = useStorage<DefaultStartView>("kiroku:default-start-view", "tech");
   const sidebarCollapsed = useStorage<boolean>("kiroku:sidebar-collapsed", false);
   const vaultVisible = ref<boolean>(true);
   const hasVaultPin = ref<boolean>(false);
   const pinPromptOpen = ref<boolean>(false);
-  const activeSection = ref<AppSection>("tech");
-  const lastSafeSection = ref<Exclude<AppSection, "vault">>("tech");
+  const backupHealth = ref<BackupHealthDto | null>(null);
+  const activeSection = ref<AppSection>(defaultStartView.value);
+  const lastSafeSection = ref<Exclude<AppSection, "vault">>(defaultStartView.value);
+  let hasUserNavigated = false;
 
   const isDark = computed(() => theme.value === "dark");
   const privacyMode = computed(() => !vaultVisible.value);
@@ -60,13 +80,34 @@ export const useUiStore = defineStore("ui", () => {
       if (typeof savedScale === "number" && VALID_SCALES.includes(savedScale as UiScale)) {
         uiScale.value = savedScale as UiScale;
       }
+      const savedStart = await getSetting<string>(SETTING_START_VIEW_KEY);
+      if (
+        typeof savedStart === "string" &&
+        VALID_START_VIEWS.includes(savedStart as DefaultStartView)
+      ) {
+        defaultStartView.value = savedStart as DefaultStartView;
+        if (!hasUserNavigated) {
+          activeSection.value = defaultStartView.value;
+          lastSafeSection.value = defaultStartView.value;
+        }
+      }
       const pinConfigured = await privacyGetPinStatus();
       hasVaultPin.value = pinConfigured;
       if (pinConfigured) {
         vaultVisible.value = false;
       }
+      void refreshBackupHealth();
     } catch {
       // Keep localStorage defaults if DB settings unavailable
+    }
+  }
+
+  async function refreshBackupHealth() {
+    if (!isTauriRuntime()) return;
+    try {
+      backupHealth.value = await getBackupHealth();
+    } catch {
+      // Keep previous indicator state on transient error
     }
   }
 
@@ -111,6 +152,11 @@ export const useUiStore = defineStore("ui", () => {
     void persistSetting(SETTING_UI_SCALE_KEY, scale);
   }
 
+  function setDefaultStartView(view: DefaultStartView) {
+    defaultStartView.value = view;
+    void persistSetting(SETTING_START_VIEW_KEY, view);
+  }
+
   function toggleTheme() {
     setTheme(theme.value === "dark" ? "light" : "dark");
   }
@@ -124,6 +170,7 @@ export const useUiStore = defineStore("ui", () => {
     if (section === "vault" && !vaultVisible.value) {
       return;
     }
+    hasUserNavigated = true;
     activeSection.value = section;
     if (section !== "vault" && section !== "search") {
       lastSafeSection.value = section;
@@ -154,17 +201,21 @@ export const useUiStore = defineStore("ui", () => {
   return {
     theme,
     uiScale,
+    defaultStartView,
     isDark,
     sidebarCollapsed,
     vaultVisible,
     hasVaultPin,
     pinPromptOpen,
+    backupHealth,
     privacyMode,
     activeSection,
     hydrateFromSettings,
     refreshPinStatus,
+    refreshBackupHealth,
     setTheme,
     setUiScale,
+    setDefaultStartView,
     toggleTheme,
     toggleSidebar,
     setActiveSection,

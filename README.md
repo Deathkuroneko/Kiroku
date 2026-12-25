@@ -34,7 +34,7 @@ Descarga el instalador para tu sistema operativo desde la página de [**Releases
 ### Tech
 - Árbol jerárquico de 3 niveles (`Espacio › Sección › Tema`) con **ubicación directa flexible** (puedes guardar snippets directamente bajo un Espacio o Sección sin crear subniveles).
 - Temas base (`Bookmark`) y temas vinculados con asociaciones cruzadas bidireccionales, 8 colores de sección con tinte lateral y menú contextual flotante (`+` / `⋯`).
-- Snippets desplegables multibloque (código con resaltado `highlight.js` + bloques de texto), favoritos, enlaces externos clicables y **Galería Tech** con visor HD.
+- Snippets desplegables multibloque (código con resaltado `highlight.js` + bloques de texto), favoritos, enlaces externos clicables y **Galería Tech** con cuadrícula virtualizada (`@tanstack/vue-virtual`), buscador en vivo y visor HD.
 - Modo visual opcional **Imagen / ComfyUI** con parseo de parámetros compactos (`p:29 cfg:5,5 m:euler_a p:normal`) y formato **Civitai / A1111** (`steps`, `cfgScale`, `sampler`, `Schedule type`, `seed`, `clipSkip`), además de plantilla rápida *Positivo / Negativo*.
 
 ### Media
@@ -57,11 +57,17 @@ Descarga el instalador para tu sistema operativo desde la página de [**Releases
 - Cola en segundo plano (`UploadQueueBanner`) que permite pulsar **Guardar** mientras una portada sigue convirtiéndose y vincularla automáticamente al terminar.
 - Limpieza automática de adjuntos huérfanos al reemplazar/borrar definitivamente (protegiendo elementos en Papelera) y barrido manual desde Configuración.
 
+### Resumen y pantalla de inicio
+- Vista **Resumen** (`SystemOverviewView`) con métricas generales, uso de almacenamiento `kiroku.db` + barra proporcional AVIF por módulo, estado de salud del respaldo incremental, actividad reciente y acceso rápido a favoritos (respetando estrictamente el Modo Privacidad de `Vault`).
+- **Pantalla de inicio configurable** desde Configuración (`Tech`, `Media` o `Resumen`) e indicador discreto de estado de respaldo en la barra lateral.
+
 ### Respaldos, paquetes `.dsbundle` e importador v1
 - **Respaldo incremental**: snapshot SQLite íntegro en caliente (`VACUUM INTO`), copia incremental solo de archivos `.avif` nuevos, política de retención configurable y restauración segura mediante `kiroku.db.pending_restore` al reiniciar.
-- **Paquetes portátiles `.dsbundle`** (ZIP con JSON comprimido `Deflated` e imágenes `.avif` en `Stored`): exportación completa, por módulo o por **selección personalizada** (arrastrando automáticamente padres, tags, raíces y adjuntos); inspección previa de `manifest.json` e importación con estrategia `Omitir` o `Sobrescribir`.
+- **Paquetes portátiles `.dsbundle`** (ZIP con JSON comprimido `Deflated` e imágenes `.avif` en `Stored`): exportación completa, por módulo o por **selección personalizada** (arrastrando automáticamente padres, tags, raíces y adjuntos); vista previa con estrategia `Omitir` o `Sobrescribir` y **reconciliación bidireccional** basada en lápidas de borrado (`deletion_tombstones`):
+  - Detecta registros locales ausentes en el paquete (*Eliminados en origen* vs *Solo en este equipo*) permitiendo conservarlos o enviarlos de forma segura a la Papelera.
+  - Detecta registros entrantes ya eliminados localmente para evitar resucitarlos por accidente (omitirlos por defecto o recuperarlos selectivamente).
 - **Importador v1**: migración directa desde respaldos JSON legacy (`v1.9.8` y similares) con resolución de adjuntos.
-- **Personalización**: tema oscuro/claro, escala de interfaz (`90%`, `100%`, `110%`, `120%`) y reinicio controlado de biblioteca (*Zona de peligro*).
+- **Personalización**: tema oscuro/claro, escala de interfaz (`90%`, `100%`, `110%`, `120%`), vista inicial y reinicio controlado de biblioteca (*Zona de peligro*).
 
 ### Atajos de teclado
 
@@ -120,10 +126,11 @@ Kiroku/
 ├── src/
 │   ├── api/                    # Wrappers IPC tipados (core, tech, mediaModule, vault, backup, search, system)
 │   ├── features/
-│   │   ├── backups/            # Respaldo incremental, exportación/importación .dsbundle y selector personalizado
+│   │   ├── backups/            # Respaldo incremental, exportación/importación .dsbundle y reconciliación bidireccional
 │   │   ├── media/              # Biblioteca Media (árbol, tarjetas, detalle, formulario, papelera)
-│   │   ├── settings/           # Tags globales, raíces, importador v1, apariencia/escala, PIN y zona de peligro
-│   │   ├── tech/               # Espacios/Secciones/Temas, snippets multibloque, comfyMeta, galería y papelera
+│   │   ├── settings/           # Tags globales, raíces, importador v1, apariencia/escala/inicio, PIN y zona de peligro
+│   │   ├── system/             # Vista Resumen (métricas, almacenamiento AVIF, salud de respaldo, recientes y favoritos)
+│   │   ├── tech/               # Espacios/Secciones/Temas, snippets multibloque, comfyMeta, galería virtualizada y papelera
 │   │   └── vault/              # Archivo privado, lista/galería, verificador local y papelera
 │   ├── shared/                 # AppShell, GlobalSearchBar, CoverUploader, ImageLightbox, UploadQueueBanner, VaultPinDialog
 │   ├── stores/                 # Pinia stores (ui, core, search, tech, media, vault, uploadQueue)
@@ -131,13 +138,14 @@ Kiroku/
 ├── src-tauri/
 │   ├── migrations/
 │   │   ├── 0001_initial_schema.sql
-│   │   └── 0002_flexible_placement.sql
+│   │   ├── 0002_flexible_placement.sql
+│   │   └── 0003_deletion_tombstones.sql
 │   ├── src/
 │   │   ├── domain/             # Entidades, inputs y validaciones
 │   │   ├── infrastructure/     # SQLite WAL/FTS5, normalizador Unicode, motor AVIF, os_utils y repositorios
-│   │   ├── application/        # Servicios de negocio, limpieza huérfanos, PIN, reset, importer_v1 y backups/
+│   │   ├── application/        # Servicios de negocio, resumen del sistema, limpieza huérfanos, PIN, reset, importer_v1 y backups/
 │   │   └── commands/           # Comandos Tauri IPC
-│   └── tests/                  # 7 suites de pruebas de integración Rust (25 pruebas)
+│   └── tests/                  # 9 suites de pruebas de integración Rust (31 pruebas)
 ├── package.json
 └── README.md
 ```
@@ -195,7 +203,7 @@ npm run tauri build
 ```
 
 ### Suites de pruebas (`src-tauri/tests/`)
-`cargo test --manifest-path src-tauri/Cargo.toml` ejecuta **7 suites (25 pruebas de integración)** sobre SQLite en memoria y directorios temporales:
+`cargo test --manifest-path src-tauri/Cargo.toml` ejecuta **9 suites (31 pruebas de integración)** sobre SQLite en memoria y directorios temporales:
 - `db_and_search.rs` (5): migraciones, repositorios core, normalizador + FTS5 trigram, aislamiento de privacidad de Vault, importador v1 y passthrough AVIF.
 - `vault_tests.rs` (5): CRUD Vault, tags multilingües, detección de duplicados, papelera/restauración, aislamiento en búsqueda global y formateo de argumentos Windows Explorer.
 - `media_tests.rs` (3): árbol Media con conteos exactos, subtipos adaptativos, movimiento entre colecciones, búsqueda multilingüe, papelera y reindexación de tags.
@@ -203,6 +211,8 @@ npm run tauri build
 - `stabilization_4d_tests.rs` (3): limpieza de adjuntos huérfanos protegiendo Papelera, ubicación flexible ocultando nodos `is_system_default` y vinculación diferida `attach_cover_to_entity`.
 - `polish_4e_tests.rs` (3): vaciado en lote de papelera (`empty_trash`) en los 3 módulos, ciclo de vida completo de PIN con hash salteado y reinicio total conservando `app_settings`.
 - `backups_tests.rs` (2): respaldo incremental (`VACUUM INTO`, deduplicación AVIF, retención y staging de restauración) y exportación/inspección/importación `.dsbundle` con estrategias `skip` y `overwrite`.
+- `overview_21a_tests.rs` (2): métricas del panel `Resumen` con aislamiento estricto de `Vault` y diagnóstico de salud de respaldos incrementales.
+- `reconciliation_21b_tests.rs` (4): ciclo de vida de `deletion_tombstones`, reconciliación bidireccional `.dsbundle` (descarte seguro a Papelera y prevención de resurrección de registros eliminados localmente), privacidad de `Vault`, soporte `custom` y retrocompatibilidad `v2.0.x`.
 
 ### CI/CD (GitHub Actions)
 - **`.github/workflows/ci.yml`**: se ejecuta en `push` a `main` y en `pull_request` sobre `ubuntu-22.04`, verificando `npm ci && npm run build` y `cargo test`.

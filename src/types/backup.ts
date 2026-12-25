@@ -78,6 +78,45 @@ export interface BundleImportReport {
   tags_imported: number;
   roots_imported: number;
   attachments_restored: number;
+  moved_to_trash: number;
+  skipped_locally_deleted: number;
+}
+
+export type BundleMissingStatus = "deleted_in_source" | "local_only";
+
+export interface BundleMissingLocalItem {
+  module: "tech" | "media" | "vault";
+  entity_id: string;
+  title: string;
+  context_label: string;
+  updated_at: string;
+  status: BundleMissingStatus;
+  source_deleted_at: string | null;
+}
+
+export interface BundleIncomingDeletedItem {
+  module: "tech" | "media" | "vault";
+  entity_id: string;
+  title: string;
+  context_label: string;
+  local_deleted_at: string;
+  bundle_updated_at: string | null;
+}
+
+export interface BundleImportPreview {
+  manifest: BundleManifest;
+  reconciliation_supported: boolean;
+  covered_modules: string[];
+  missing_local_items: BundleMissingLocalItem[];
+  deleted_in_source_count: number;
+  local_only_count: number;
+  new_items_count: number;
+  incoming_locally_deleted: BundleIncomingDeletedItem[];
+}
+
+export interface BundleDiscardRef {
+  module: "tech" | "media" | "vault";
+  entity_id: string;
 }
 
 export interface SelectableItemSummary {

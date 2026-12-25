@@ -135,6 +135,56 @@ pub struct BundleImportReport {
     pub tags_imported: u64,
     pub roots_imported: u64,
     pub attachments_restored: u64,
+    #[serde(default)]
+    pub moved_to_trash: u64,
+    #[serde(default)]
+    pub skipped_locally_deleted: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BundleTombstone {
+    pub entity_id: String,
+    pub module: String,
+    pub deleted_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BundleMissingLocalItem {
+    pub module: String,
+    pub entity_id: String,
+    pub title: String,
+    pub context_label: String,
+    pub updated_at: String,
+    pub status: String,
+    pub source_deleted_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BundleIncomingDeletedItem {
+    pub module: String,
+    pub entity_id: String,
+    pub title: String,
+    pub context_label: String,
+    pub local_deleted_at: String,
+    pub bundle_updated_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BundleImportPreview {
+    pub manifest: BundleManifest,
+    pub reconciliation_supported: bool,
+    pub covered_modules: Vec<String>,
+    pub missing_local_items: Vec<BundleMissingLocalItem>,
+    pub deleted_in_source_count: u64,
+    pub local_only_count: u64,
+    pub new_items_count: u64,
+    pub incoming_locally_deleted: Vec<BundleIncomingDeletedItem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BundleDiscardRef {
+    pub module: String,
+    pub entity_id: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -374,4 +424,6 @@ pub struct BundlePayload {
     pub vault_items: Vec<BundleVaultItemRow>,
     #[serde(default)]
     pub vault_item_tags: Vec<BundleVaultItemTagRow>,
+    #[serde(default)]
+    pub tombstones: Vec<BundleTombstone>,
 }

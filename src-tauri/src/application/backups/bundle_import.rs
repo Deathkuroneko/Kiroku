@@ -8,11 +8,14 @@ use tauri::AppHandle;
 use zip::ZipArchive;
 
 use super::bundle_models::{
-    BundleImportReport, BundleImportStrategy, BundleManifest, BundlePayload,
+    BundleDiscardRef, BundleImportReport, BundleImportStrategy, BundleManifest, BundlePayload,
 };
+use super::bundle_reconcile::apply_bundle_discards_tx;
 use super::incremental::emit_backup_progress;
 use crate::application::{media_service, tech_service, vault_service};
+use crate::domain::common::now_iso;
 use crate::infrastructure::paths::{app_data_root, normalize_relative_path};
+use crate::infrastructure::repositories::{search_repo, tombstones_repo};
 
 pub fn inspect_dsbundle(bundle_path: &Path) -> Result<BundleManifest, String> {
     if !bundle_path.is_file() {
@@ -35,7 +38,7 @@ pub fn inspect_dsbundle(bundle_path: &Path) -> Result<BundleManifest, String> {
         .map_err(|e| format!("manifest.json inválido: {}", e))
 }
 
-fn read_bundle_payload(bundle_path: &Path) -> Result<BundlePayload, String> {
+pub(crate) fn read_bundle_payload(bundle_path: &Path) -> Result<BundlePayload, String> {
     let file = File::open(bundle_path)
         .map_err(|e| format!("No se pudo abrir '{}': {}", bundle_path.display(), e))?;
     let mut archive = ZipArchive::new(file)
@@ -98,6 +101,37 @@ async fn row_exists(conn: &mut SqliteConnection, table: &str, id: &str) -> Resul
     Ok(found.is_some())
 }
 
+async fn active_row_exists(
+    conn: &mut SqliteConnection,
+    table: &str,
+    id: &str,
+) -> Result<bool, String> {
+    let sql = format!(
+        "SELECT 1 FROM {} WHERE id = ?1 AND deleted_at IS NULL LIMIT 1",
+        table
+    );
+    let found: Option<(i64,)> = sqlx::query_as(&sql)
+        .bind(id)
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(found.is_some())
+}
+
+fn build_skip_set(skip_incoming_items: &[BundleDiscardRef]) -> HashSet<(String, String)> {
+    skip_incoming_items
+        .iter()
+        .filter_map(|item| {
+            let id = item.entity_id.trim();
+            if id.is_empty() {
+                None
+            } else {
+                Some((item.module.trim().to_ascii_lowercase(), id.to_string()))
+            }
+        })
+        .collect()
+}
+
 fn map_att(att_id: &Option<String>, map: &HashMap<String, String>) -> Option<String> {
     att_id
         .as_ref()
@@ -111,9 +145,56 @@ pub async fn import_dsbundle_in_dir(
     bundle_path: &Path,
     strategy: BundleImportStrategy,
 ) -> Result<BundleImportReport, String> {
+    import_dsbundle_reconciled_in_dir(
+        pool,
+        app,
+        data_dir,
+        bundle_path,
+        strategy,
+        &[],
+        &[],
+        true,
+    )
+    .await
+}
+
+pub async fn import_dsbundle_with_discards_in_dir(
+    pool: &SqlitePool,
+    app: Option<&AppHandle>,
+    data_dir: &Path,
+    bundle_path: &Path,
+    strategy: BundleImportStrategy,
+    discard_items: &[BundleDiscardRef],
+    include_vault: bool,
+) -> Result<BundleImportReport, String> {
+    import_dsbundle_reconciled_in_dir(
+        pool,
+        app,
+        data_dir,
+        bundle_path,
+        strategy,
+        discard_items,
+        &[],
+        include_vault,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn import_dsbundle_reconciled_in_dir(
+    pool: &SqlitePool,
+    app: Option<&AppHandle>,
+    data_dir: &Path,
+    bundle_path: &Path,
+    strategy: BundleImportStrategy,
+    discard_items: &[BundleDiscardRef],
+    skip_incoming_items: &[BundleDiscardRef],
+    include_vault: bool,
+) -> Result<BundleImportReport, String> {
     let _manifest = inspect_dsbundle(bundle_path)?;
     emit_backup_progress(app, "Leyendo paquete .dsbundle...", 15);
     let payload = read_bundle_payload(bundle_path)?;
+    let skip_set = build_skip_set(skip_incoming_items);
 
     let overwrite = strategy == BundleImportStrategy::Overwrite;
     let mut report = BundleImportReport::default();
@@ -287,8 +368,12 @@ pub async fn import_dsbundle_in_dir(
 
     let mut imported_snip_ids = HashSet::new();
     for snip in &payload.tech_snippets {
-        let existed = row_exists(&mut tx, "tech_snippets", &snip.id).await?;
-        if existed && !overwrite {
+        if skip_set.contains(&("tech".into(), snip.id.clone())) {
+            report.skipped_locally_deleted += 1;
+            continue;
+        }
+        let existed_active = active_row_exists(&mut tx, "tech_snippets", &snip.id).await?;
+        if existed_active && !overwrite {
             report.tech_skipped += 1;
             continue;
         }
@@ -316,12 +401,30 @@ pub async fn import_dsbundle_in_dir(
         .await
         .map_err(|e| e.to_string())?;
 
+        // Ensure parent Tech hierarchy nodes are active if previously soft-deleted
+        sqlx::query("UPDATE tech_subtitles SET deleted_at = NULL WHERE id = ?1 AND deleted_at IS NOT NULL")
+            .bind(&snip.subtitle_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+        sqlx::query("UPDATE tech_categories SET deleted_at = NULL WHERE id = (SELECT category_id FROM tech_subtitles WHERE id = ?1) AND deleted_at IS NOT NULL")
+            .bind(&snip.subtitle_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+        sqlx::query("UPDATE tech_titles SET deleted_at = NULL WHERE id = (SELECT c.title_id FROM tech_categories c INNER JOIN tech_subtitles s ON s.category_id = c.id WHERE s.id = ?1) AND deleted_at IS NOT NULL")
+            .bind(&snip.subtitle_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+
         sqlx::query("DELETE FROM tech_snippet_blocks WHERE snippet_id = ?1")
             .bind(&snip.id)
             .execute(&mut *tx)
             .await
             .map_err(|e| e.to_string())?;
 
+        tombstones_repo::clear_tombstone(&mut *tx, "tech", &snip.id).await?;
         imported_snip_ids.insert(snip.id.clone());
         reindex_tech.push(snip.id.clone());
         report.tech_imported += 1;
@@ -386,8 +489,12 @@ pub async fn import_dsbundle_in_dir(
 
     let mut imported_media_ids = HashSet::new();
     for mi in &payload.media_items {
-        let existed = row_exists(&mut tx, "media_items", &mi.id).await?;
-        if existed && !overwrite {
+        if skip_set.contains(&("media".into(), mi.id.clone())) {
+            report.skipped_locally_deleted += 1;
+            continue;
+        }
+        let existed_active = active_row_exists(&mut tx, "media_items", &mi.id).await?;
+        if existed_active && !overwrite {
             report.media_skipped += 1;
             continue;
         }
@@ -428,12 +535,25 @@ pub async fn import_dsbundle_in_dir(
         .await
         .map_err(|e| e.to_string())?;
 
+        // Ensure parent Media hierarchy nodes are active if previously soft-deleted
+        sqlx::query("UPDATE media_collections SET deleted_at = NULL WHERE id = ?1 AND deleted_at IS NOT NULL")
+            .bind(&mi.collection_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+        sqlx::query("UPDATE media_titles SET deleted_at = NULL WHERE id = (SELECT title_id FROM media_collections WHERE id = ?1) AND deleted_at IS NOT NULL")
+            .bind(&mi.collection_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+
         sqlx::query("DELETE FROM media_item_tags WHERE item_id = ?1")
             .bind(&mi.id)
             .execute(&mut *tx)
             .await
             .map_err(|e| e.to_string())?;
 
+        tombstones_repo::clear_tombstone(&mut *tx, "media", &mi.id).await?;
         imported_media_ids.insert(mi.id.clone());
         reindex_media.push(mi.id.clone());
         report.media_imported += 1;
@@ -450,67 +570,74 @@ pub async fn import_dsbundle_in_dir(
         }
     }
 
-    // 6. Vault items
+    // 6. Vault items (strictly gated by include_vault)
     let mut imported_vault_ids = HashSet::new();
-    for vi in &payload.vault_items {
-        let existed = row_exists(&mut tx, "vault_items", &vi.id).await?;
-        if existed && !overwrite {
-            report.vault_skipped += 1;
-            continue;
-        }
-        let mapped_att = map_att(&vi.attachment_id, &att_id_map);
-        sqlx::query(
-            r#"
-            INSERT INTO vault_items (id, title, alt_title_en, alt_title_jp, alt_title_romaji, aliases_text, status, version_label, rating, description, notes, attachment_id, execution_type, storage_status, storage_root_id, relative_folder, file_name, file_ext, file_size_bytes, links_json, custom_fields_json, created_at, updated_at, deleted_at)
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, NULL)
-            ON CONFLICT(id) DO UPDATE SET
-                title = excluded.title, alt_title_en = excluded.alt_title_en, alt_title_jp = excluded.alt_title_jp,
-                alt_title_romaji = excluded.alt_title_romaji, aliases_text = excluded.aliases_text,
-                status = excluded.status, version_label = excluded.version_label, rating = excluded.rating,
-                description = excluded.description, notes = excluded.notes, attachment_id = excluded.attachment_id,
-                execution_type = excluded.execution_type, storage_status = excluded.storage_status,
-                storage_root_id = excluded.storage_root_id, relative_folder = excluded.relative_folder,
-                file_name = excluded.file_name, file_ext = excluded.file_ext, file_size_bytes = excluded.file_size_bytes,
-                links_json = excluded.links_json, custom_fields_json = excluded.custom_fields_json,
-                updated_at = excluded.updated_at, deleted_at = NULL
-            "#,
-        )
-        .bind(&vi.id)
-        .bind(&vi.title)
-        .bind(&vi.alt_title_en)
-        .bind(&vi.alt_title_jp)
-        .bind(&vi.alt_title_romaji)
-        .bind(&vi.aliases_text)
-        .bind(&vi.status)
-        .bind(&vi.version_label)
-        .bind(vi.rating)
-        .bind(&vi.description)
-        .bind(&vi.notes)
-        .bind(&mapped_att)
-        .bind(&vi.execution_type)
-        .bind(&vi.storage_status)
-        .bind(&vi.storage_root_id)
-        .bind(&vi.relative_folder)
-        .bind(&vi.file_name)
-        .bind(&vi.file_ext)
-        .bind(vi.file_size_bytes)
-        .bind(&vi.links_json)
-        .bind(&vi.custom_fields_json)
-        .bind(&vi.created_at)
-        .bind(&vi.updated_at)
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| e.to_string())?;
-
-        sqlx::query("DELETE FROM vault_item_tags WHERE item_id = ?1")
+    if include_vault {
+        for vi in &payload.vault_items {
+            if skip_set.contains(&("vault".into(), vi.id.clone())) {
+                report.skipped_locally_deleted += 1;
+                continue;
+            }
+            let existed_active = active_row_exists(&mut tx, "vault_items", &vi.id).await?;
+            if existed_active && !overwrite {
+                report.vault_skipped += 1;
+                continue;
+            }
+            let mapped_att = map_att(&vi.attachment_id, &att_id_map);
+            sqlx::query(
+                r#"
+                INSERT INTO vault_items (id, title, alt_title_en, alt_title_jp, alt_title_romaji, aliases_text, status, version_label, rating, description, notes, attachment_id, execution_type, storage_status, storage_root_id, relative_folder, file_name, file_ext, file_size_bytes, links_json, custom_fields_json, created_at, updated_at, deleted_at)
+                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, NULL)
+                ON CONFLICT(id) DO UPDATE SET
+                    title = excluded.title, alt_title_en = excluded.alt_title_en, alt_title_jp = excluded.alt_title_jp,
+                    alt_title_romaji = excluded.alt_title_romaji, aliases_text = excluded.aliases_text,
+                    status = excluded.status, version_label = excluded.version_label, rating = excluded.rating,
+                    description = excluded.description, notes = excluded.notes, attachment_id = excluded.attachment_id,
+                    execution_type = excluded.execution_type, storage_status = excluded.storage_status,
+                    storage_root_id = excluded.storage_root_id, relative_folder = excluded.relative_folder,
+                    file_name = excluded.file_name, file_ext = excluded.file_ext, file_size_bytes = excluded.file_size_bytes,
+                    links_json = excluded.links_json, custom_fields_json = excluded.custom_fields_json,
+                    updated_at = excluded.updated_at, deleted_at = NULL
+                "#,
+            )
             .bind(&vi.id)
+            .bind(&vi.title)
+            .bind(&vi.alt_title_en)
+            .bind(&vi.alt_title_jp)
+            .bind(&vi.alt_title_romaji)
+            .bind(&vi.aliases_text)
+            .bind(&vi.status)
+            .bind(&vi.version_label)
+            .bind(vi.rating)
+            .bind(&vi.description)
+            .bind(&vi.notes)
+            .bind(&mapped_att)
+            .bind(&vi.execution_type)
+            .bind(&vi.storage_status)
+            .bind(&vi.storage_root_id)
+            .bind(&vi.relative_folder)
+            .bind(&vi.file_name)
+            .bind(&vi.file_ext)
+            .bind(vi.file_size_bytes)
+            .bind(&vi.links_json)
+            .bind(&vi.custom_fields_json)
+            .bind(&vi.created_at)
+            .bind(&vi.updated_at)
             .execute(&mut *tx)
             .await
             .map_err(|e| e.to_string())?;
 
-        imported_vault_ids.insert(vi.id.clone());
-        reindex_vault.push(vi.id.clone());
-        report.vault_imported += 1;
+            sqlx::query("DELETE FROM vault_item_tags WHERE item_id = ?1")
+                .bind(&vi.id)
+                .execute(&mut *tx)
+                .await
+                .map_err(|e| e.to_string())?;
+
+            tombstones_repo::clear_tombstone(&mut *tx, "vault", &vi.id).await?;
+            imported_vault_ids.insert(vi.id.clone());
+            reindex_vault.push(vi.id.clone());
+            report.vault_imported += 1;
+        }
     }
 
     for vt in &payload.vault_item_tags {
@@ -524,7 +651,18 @@ pub async fn import_dsbundle_in_dir(
         }
     }
 
+    let discarded_ids = if !discard_items.is_empty() {
+        apply_bundle_discards_tx(&mut tx, discard_items, include_vault, &now_iso()).await?
+    } else {
+        Vec::new()
+    };
+
     tx.commit().await.map_err(|e| e.to_string())?;
+
+    report.moved_to_trash = discarded_ids.len() as u64;
+    for discarded_id in &discarded_ids {
+        let _ = search_repo::delete_index_entry(pool, discarded_id).await?;
+    }
 
     emit_backup_progress(app, "Extrayendo imágenes AVIF...", 72);
     report.attachments_restored = extract_bundle_attachments(bundle_path, data_dir)?;
@@ -550,12 +688,26 @@ pub async fn import_dsbundle_in_dir(
     Ok(report)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn import_dsbundle(
     pool: &SqlitePool,
     app: &AppHandle,
     bundle_path: &Path,
     strategy: BundleImportStrategy,
+    discard_items: &[BundleDiscardRef],
+    skip_incoming_items: &[BundleDiscardRef],
+    include_vault: bool,
 ) -> Result<BundleImportReport, String> {
     let data_dir = app_data_root(app)?;
-    import_dsbundle_in_dir(pool, Some(app), &data_dir, bundle_path, strategy).await
+    import_dsbundle_reconciled_in_dir(
+        pool,
+        Some(app),
+        &data_dir,
+        bundle_path,
+        strategy,
+        discard_items,
+        skip_incoming_items,
+        include_vault,
+    )
+    .await
 }

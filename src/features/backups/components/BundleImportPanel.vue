@@ -1,28 +1,33 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { useToast } from "primevue/usetoast";
 import Button from "primevue/button";
 import ProgressBar from "primevue/progressbar";
-import { CheckCircle2, FileArchive, Upload } from "@lucide/vue";
+import { CheckCircle2, FileArchive, Info, Upload } from "@lucide/vue";
 
 import type {
+  BundleDiscardRef,
+  BundleImportPreview,
   BundleImportReport,
   BundleImportStrategy,
-  BundleManifest,
 } from "@/types/backup";
 import {
   bundleImport,
-  bundleInspect,
   isTauriRuntime,
   onBackupProgress,
+  previewDsbundleImport,
 } from "@/api";
+import { useUiStore } from "@/stores/useUiStore";
 import { useCoreStore } from "@/stores/useCoreStore";
 import { useTechStore } from "@/stores/useTechStore";
 import { useMediaStore } from "@/stores/useMediaStore";
 import { useVaultStore } from "@/stores/useVaultStore";
+import BundleIncomingDeletedPanel from "@/features/backups/components/BundleIncomingDeletedPanel.vue";
+import BundleReconciliationPanel from "@/features/backups/components/BundleReconciliationPanel.vue";
 
+const ui = useUiStore();
 const toast = useToast();
 const core = useCoreStore();
 const tech = useTechStore();
@@ -30,8 +35,10 @@ const media = useMediaStore();
 const vault = useVaultStore();
 
 const bundlePath = ref("");
-const manifest = ref<BundleManifest | null>(null);
+const preview = ref<BundleImportPreview | null>(null);
 const strategy = ref<BundleImportStrategy>("skip");
+const discardItems = ref<BundleDiscardRef[]>([]);
+const skipIncomingItems = ref<BundleDiscardRef[]>([]);
 
 const inspecting = ref(false);
 const importing = ref(false);
@@ -41,11 +48,49 @@ const lastReport = ref<BundleImportReport | null>(null);
 
 let unlistenProgress: UnlistenFn | null = null;
 
+const manifest = computed(() => preview.value?.manifest ?? null);
+
+const hasReconciliationAlerts = computed(() => {
+  if (!preview.value) return false;
+  const hasMissing =
+    preview.value.reconciliation_supported && preview.value.missing_local_items.length > 0;
+  const hasIncomingDeleted = preview.value.incoming_locally_deleted.length > 0;
+  return hasMissing || hasIncomingDeleted;
+});
+
 function formatDate(iso: string): string {
   try {
     return new Date(iso).toLocaleString();
   } catch {
     return iso;
+  }
+}
+
+async function runPreview(path: string) {
+  if (!isTauriRuntime() || !path) return;
+  inspecting.value = true;
+  try {
+    const result = await previewDsbundleImport(path, ui.vaultVisible);
+    preview.value = result;
+    bundlePath.value = path;
+    discardItems.value = [];
+    skipIncomingItems.value = result.incoming_locally_deleted.map((item) => ({
+      module: item.module,
+      entity_id: item.entity_id,
+    }));
+  } catch (err) {
+    preview.value = null;
+    bundlePath.value = "";
+    discardItems.value = [];
+    skipIncomingItems.value = [];
+    toast.add({
+      severity: "error",
+      summary: "Paquete .dsbundle inválido",
+      detail: err instanceof Error ? err.message : String(err),
+      life: 4500,
+    });
+  } finally {
+    inspecting.value = false;
   }
 }
 
@@ -58,25 +103,18 @@ async function handlePickBundle() {
     filters: [{ name: "Kiroku Bundle", extensions: ["dsbundle", "zip"] }],
   });
   if (typeof selected !== "string" || !selected) return;
-
-  inspecting.value = true;
   lastReport.value = null;
-  try {
-    manifest.value = await bundleInspect(selected);
-    bundlePath.value = selected;
-  } catch (err) {
-    manifest.value = null;
-    bundlePath.value = "";
-    toast.add({
-      severity: "error",
-      summary: "Paquete .dsbundle inválido",
-      detail: err instanceof Error ? err.message : String(err),
-      life: 4500,
-    });
-  } finally {
-    inspecting.value = false;
-  }
+  await runPreview(selected);
 }
+
+watch(
+  () => ui.vaultVisible,
+  () => {
+    if (bundlePath.value) {
+      void runPreview(bundlePath.value);
+    }
+  },
+);
 
 async function handleImport() {
   if (!isTauriRuntime() || !bundlePath.value) return;
@@ -84,7 +122,13 @@ async function handleImport() {
   progressPercent.value = 5;
   progressStage.value = "Iniciando importación...";
   try {
-    const report = await bundleImport(bundlePath.value, strategy.value);
+    const report = await bundleImport(
+      bundlePath.value,
+      strategy.value,
+      discardItems.value,
+      ui.vaultVisible,
+      skipIncomingItems.value,
+    );
     lastReport.value = report;
 
     await Promise.all([
@@ -93,13 +137,20 @@ async function handleImport() {
       media.initMedia(),
       vault.initVault(),
     ]);
+    await runPreview(bundlePath.value);
 
     const totalImported =
       report.tech_imported + report.media_imported + report.vault_imported;
+    const trashPart =
+      report.moved_to_trash > 0 ? ` · ${report.moved_to_trash} enviado(s) a Papelera` : "";
+    const skippedDelPart =
+      report.skipped_locally_deleted > 0
+        ? ` · ${report.skipped_locally_deleted} omitido(s) (eliminados localmente)`
+        : "";
     toast.add({
       severity: "success",
       summary: "Importación completada",
-      detail: `${totalImported} registro(s) importados y ${report.attachments_restored} imagen(es) AVIF restauradas.`,
+      detail: `${totalImported} registro(s) importados, ${report.attachments_restored} AVIF restaurados${trashPart}${skippedDelPart}.`,
       life: 4500,
     });
   } catch (err) {
@@ -138,7 +189,7 @@ onUnmounted(() => {
         Importar paquete portátil (.dsbundle)
       </h2>
       <p class="mt-1 text-xs text-surface-500 dark:text-surface-400">
-        Inspecciona el contenido antes de importar y elige cómo resolver registros con el mismo identificador UUID v7.
+        Inspecciona el contenido antes de importar, elige la estrategia ante conflictos y reconcilia registros ausentes de forma segura.
       </p>
     </div>
 
@@ -160,10 +211,10 @@ onUnmounted(() => {
       </span>
     </div>
 
-    <!-- Manifest Preview -->
+    <!-- Manifest Preview + Reconciliation -->
     <div
-      v-if="manifest"
-      class="flex flex-col gap-2.5 rounded-xl border border-surface-200 bg-surface-50/70 p-4 text-xs dark:border-surface-800 dark:bg-surface-950/60"
+      v-if="preview && manifest"
+      class="flex flex-col gap-3 rounded-xl border border-surface-200 bg-surface-50/70 p-4 text-xs dark:border-surface-800 dark:bg-surface-950/60"
     >
       <div class="flex flex-wrap items-center justify-between gap-2">
         <span class="font-semibold text-surface-900 dark:text-surface-100">
@@ -176,7 +227,8 @@ onUnmounted(() => {
       <p class="text-[11px] text-surface-500 dark:text-surface-400">
         Exportado el {{ formatDate(manifest.exported_at) }}
       </p>
-      <div class="grid grid-cols-2 gap-2 sm:grid-cols-5">
+
+      <div :class="['grid grid-cols-2 gap-2', ui.vaultVisible ? 'sm:grid-cols-5' : 'sm:grid-cols-4']">
         <div class="rounded-lg border border-surface-200 bg-surface-0 px-2.5 py-2 dark:border-surface-800 dark:bg-surface-900">
           <p class="text-[10px] text-surface-400">Tech snippets</p>
           <p class="text-sm font-bold">{{ manifest.counts.tech_snippets }}</p>
@@ -185,7 +237,10 @@ onUnmounted(() => {
           <p class="text-[10px] text-surface-400">Fichas Media</p>
           <p class="text-sm font-bold">{{ manifest.counts.media_items }}</p>
         </div>
-        <div class="rounded-lg border border-surface-200 bg-surface-0 px-2.5 py-2 dark:border-surface-800 dark:bg-surface-900">
+        <div
+          v-if="ui.vaultVisible"
+          class="rounded-lg border border-surface-200 bg-surface-0 px-2.5 py-2 dark:border-surface-800 dark:bg-surface-900"
+        >
           <p class="text-[10px] text-surface-400">Vault</p>
           <p class="text-sm font-bold">{{ manifest.counts.vault_items }}</p>
         </div>
@@ -197,6 +252,36 @@ onUnmounted(() => {
           <p class="text-[10px] text-surface-400">Adjuntos</p>
           <p class="text-sm font-bold">{{ manifest.counts.attachments }}</p>
         </div>
+      </div>
+
+      <!-- Compact Delta Summary Line -->
+      <p class="text-[11px] font-medium">
+        <span
+          v-if="preview.new_items_count > 0"
+          class="text-emerald-700 dark:text-emerald-300"
+        >
+          +{{ preview.new_items_count }} registro(s) nuevos para agregar
+        </span>
+        <span
+          v-else-if="!hasReconciliationAlerts"
+          class="text-surface-500 dark:text-surface-400"
+        >
+          Sin diferencias pendientes
+        </span>
+        <span v-else class="text-surface-500 dark:text-surface-400">
+          Sin registros nuevos · revisa las alertas de reconciliación abajo
+        </span>
+      </p>
+
+      <!-- Custom Scope Info Notice -->
+      <div
+        v-if="manifest.scope === 'custom'"
+        class="flex items-start gap-2 rounded-lg border border-sky-500/30 bg-sky-500/8 px-3 py-2 text-[11px] text-sky-800 dark:text-sky-200"
+      >
+        <Info class="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-500" />
+        <span>
+          Paquete de selección personalizada: solo agregará o actualizará las fichas incluidas sin afectar el resto de tu biblioteca.
+        </span>
       </div>
 
       <!-- Conflict Strategy -->
@@ -232,6 +317,20 @@ onUnmounted(() => {
         </div>
       </div>
 
+      <!-- Incoming Locally Deleted Reconciliation Panel (Direction 2) -->
+      <BundleIncomingDeletedPanel
+        v-if="preview.incoming_locally_deleted.length > 0"
+        v-model="skipIncomingItems"
+        :preview="preview"
+      />
+
+      <!-- Missing Local Items Reconciliation Panel (Direction 1) -->
+      <BundleReconciliationPanel
+        v-if="preview.reconciliation_supported && preview.missing_local_items.length > 0"
+        v-model="discardItems"
+        :preview="preview"
+      />
+
       <div class="pt-1">
         <Button size="small" label="Importar paquete" :loading="importing" @click="handleImport">
           <template #icon>
@@ -260,9 +359,17 @@ onUnmounted(() => {
       <p class="text-[11px]">
         Tech: <strong>{{ lastReport.tech_imported }}</strong> imp. ({{ lastReport.tech_skipped }} om.) ·
         Media: <strong>{{ lastReport.media_imported }}</strong> imp. ({{ lastReport.media_skipped }} om.) ·
-        Vault: <strong>{{ lastReport.vault_imported }}</strong> imp. ({{ lastReport.vault_skipped }} om.) ·
+        <template v-if="ui.vaultVisible">
+          Vault: <strong>{{ lastReport.vault_imported }}</strong> imp. ({{ lastReport.vault_skipped }} om.) ·
+        </template>
         Tags: <strong>{{ lastReport.tags_imported }}</strong> ·
         AVIF restaurados: <strong>{{ lastReport.attachments_restored }}</strong>
+        <template v-if="lastReport.moved_to_trash > 0">
+          · Enviados a Papelera: <strong>{{ lastReport.moved_to_trash }}</strong>
+        </template>
+        <template v-if="lastReport.skipped_locally_deleted > 0">
+          · Omitidos (borrados localmente): <strong>{{ lastReport.skipped_locally_deleted }}</strong>
+        </template>
       </p>
     </div>
   </section>
