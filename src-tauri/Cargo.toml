@@ -1,6 +1,6 @@
 [package]
 name = "kiroku"
-version = "2.0.0"
+version = "2.0.1"
 description = "Kiroku — Offline-first personal knowledge, media & vault desktop application"
 authors = ["Kiroku"]
 edition = "2021"
