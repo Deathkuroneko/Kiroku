@@ -47,11 +47,19 @@ impl AttachmentCategory {
 }
 
 /// Resolves and ensures the platform-specific application data directory (`app_data_dir`).
+/// In debug builds (`npm run tauri dev`), isolates data inside `<app_data_dir>/dev` so
+/// development never touches the installed production database or attachments.
 pub fn app_data_root(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = app
+    #[allow(unused_mut)]
+    let mut dir = app
         .path()
         .app_data_dir()
         .map_err(|e| format!("No se pudo resolver app_data_dir: {}", e))?;
+
+    #[cfg(debug_assertions)]
+    {
+        dir = dir.join("dev");
+    }
 
     fs::create_dir_all(&dir)
         .map_err(|e| format!("No se pudo crear el directorio de datos de la app: {}", e))?;

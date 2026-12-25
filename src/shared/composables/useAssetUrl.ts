@@ -1,6 +1,6 @@
 import { ref } from "vue";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { appDataDir } from "@tauri-apps/api/path";
+import { appDataDir, join } from "@tauri-apps/api/path";
 import { isTauriRuntime } from "@/api/media";
 
 const cachedBaseDir = ref<string | null>(null);
@@ -15,9 +15,10 @@ async function loadBaseDir(): Promise<string | null> {
   }
   if (!pendingResolve) {
     pendingResolve = appDataDir()
-      .then((dir) => {
-        cachedBaseDir.value = dir;
-        return dir;
+      .then(async (dir) => {
+        const resolved = import.meta.env.DEV ? await join(dir, "dev") : dir;
+        cachedBaseDir.value = resolved;
+        return resolved;
       })
       .catch(() => null)
       .finally(() => {

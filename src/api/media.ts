@@ -55,15 +55,20 @@ export async function onImageProgress(
   });
 }
 
-export async function resolveAttachmentAssetUrl(relativePath: string): Promise<string> {
+async function resolveEffectiveDataDir(): Promise<string> {
   const baseDir = await appDataDir();
+  return import.meta.env.DEV ? join(baseDir, "dev") : baseDir;
+}
+
+export async function resolveAttachmentAssetUrl(relativePath: string): Promise<string> {
+  const baseDir = await resolveEffectiveDataDir();
   const segments = relativePath.split("/").filter(Boolean);
   const fullPath = await join(baseDir, ...segments);
   return convertFileSrc(fullPath);
 }
 
 export async function resolveAttachmentAbsolutePath(relativePath: string): Promise<string> {
-  const baseDir = await appDataDir();
+  const baseDir = await resolveEffectiveDataDir();
   const segments = relativePath.split("/").filter(Boolean);
   return join(baseDir, ...segments);
 }

@@ -27,6 +27,22 @@ pub async fn init_db(app: &AppHandle) -> Result<SqlitePool, String> {
     init_db_at_path(&db_path).await
 }
 
+fn rename_with_retry(from: &Path, to: &Path) -> Result<(), std::io::Error> {
+    let mut last_err = None;
+    for attempt in 0..6 {
+        match fs::rename(from, to) {
+            Ok(()) => return Ok(()),
+            Err(err) => {
+                last_err = Some(err);
+                if attempt < 5 {
+                    std::thread::sleep(Duration::from_millis(30));
+                }
+            }
+        }
+    }
+    Err(last_err.unwrap())
+}
+
 /// Applies a staged snapshot (`kiroku.db.pending_restore`) before opening SQLite,
 /// removing residual WAL/SHM files and backing up the previous DB as `kiroku.db.pre_restore.bak`.
 pub fn apply_pending_restore_if_present(db_path: &Path) -> Result<bool, String> {
@@ -46,7 +62,7 @@ pub fn apply_pending_restore_if_present(db_path: &Path) -> Result<bool, String> 
     let bak_path = parent.join(PRE_RESTORE_BAK_FILE);
     if db_path.is_file() {
         let _ = fs::remove_file(&bak_path);
-        fs::rename(db_path, &bak_path).map_err(|e| {
+        rename_with_retry(db_path, &bak_path).map_err(|e| {
             format!(
                 "No se pudo respaldar la base de datos anterior antes de restaurar: {}",
                 e
@@ -54,7 +70,7 @@ pub fn apply_pending_restore_if_present(db_path: &Path) -> Result<bool, String> 
         })?;
     }
 
-    fs::rename(&pending_path, db_path)
+    rename_with_retry(&pending_path, db_path)
         .map_err(|e| format!("No se pudo activar la base de datos restaurada: {}", e))?;
 
     Ok(true)
