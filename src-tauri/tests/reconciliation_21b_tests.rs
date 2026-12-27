@@ -252,6 +252,7 @@ async fn test_dsbundle_reconcile_preview_privacy_custom_and_soft_discards() {
             media_item_ids: Vec::new(),
             vault_item_ids: Vec::new(),
             link_ids: Vec::new(),
+            note_ids: Vec::new(),
             output_path: bundle1.to_string_lossy().to_string(),
         },
     )
@@ -286,6 +287,7 @@ async fn test_dsbundle_reconcile_preview_privacy_custom_and_soft_discards() {
             media_item_ids: Vec::new(),
             vault_item_ids: Vec::new(),
             link_ids: Vec::new(),
+            note_ids: Vec::new(),
             output_path: bundle2.to_string_lossy().to_string(),
         },
     )
@@ -348,6 +350,7 @@ async fn test_dsbundle_reconcile_preview_privacy_custom_and_soft_discards() {
             media_item_ids: Vec::new(),
             vault_item_ids: Vec::new(),
             link_ids: Vec::new(),
+            note_ids: Vec::new(),
             output_path: custom_bundle.to_string_lossy().to_string(),
         },
     )
@@ -590,6 +593,7 @@ async fn test_direction2_incoming_locally_deleted_skip_and_recover() {
             media_item_ids: Vec::new(),
             vault_item_ids: Vec::new(),
             link_ids: Vec::new(),
+            note_ids: Vec::new(),
             output_path: sync_initial.to_string_lossy().to_string(),
         },
     )
@@ -636,6 +640,7 @@ async fn test_direction2_incoming_locally_deleted_skip_and_recover() {
             media_item_ids: Vec::new(),
             vault_item_ids: Vec::new(),
             link_ids: Vec::new(),
+            note_ids: Vec::new(),
             output_path: old_bundle.to_string_lossy().to_string(),
         },
     )
@@ -655,6 +660,7 @@ async fn test_direction2_incoming_locally_deleted_skip_and_recover() {
             media_item_ids: vec![m_emptied.id.clone()],
             vault_item_ids: Vec::new(),
             link_ids: Vec::new(),
+            note_ids: Vec::new(),
             output_path: custom_bundle.to_string_lossy().to_string(),
         },
     )

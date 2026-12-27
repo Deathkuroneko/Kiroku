@@ -5,7 +5,7 @@ use tauri::{AppHandle, State};
 
 use crate::application::importer_v1::{self, ImportV1Summary};
 use crate::application::{
-    link_service, media_service, privacy_service, reset_service, vault_service,
+    link_service, media_service, note_service, privacy_service, reset_service, vault_service,
 };
 use crate::domain::core::{StorageRoot, StorageRootInput, Tag, TagInput};
 use crate::infrastructure::db::DbState;
@@ -58,6 +58,7 @@ pub async fn update_tag(
     let _ = vault_service::reindex_vault_items_for_tag(&db.pool, &id).await;
     let _ = media_service::reindex_media_items_for_tag(&db.pool, &id).await;
     let _ = link_service::reindex_links_for_tag(&db.pool, &id).await;
+    let _ = note_service::reindex_notes_for_tag(&db.pool, &id).await;
     Ok(updated)
 }
 
@@ -68,6 +69,7 @@ pub async fn delete_tag(db: State<'_, DbState>, id: String) -> Result<bool, Stri
         let _ = vault_service::reindex_vault_items_for_tag(&db.pool, &id).await;
         let _ = media_service::reindex_media_items_for_tag(&db.pool, &id).await;
         let _ = link_service::reindex_links_for_tag(&db.pool, &id).await;
+        let _ = note_service::reindex_notes_for_tag(&db.pool, &id).await;
     }
     Ok(removed)
 }

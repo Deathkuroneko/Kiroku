@@ -11,6 +11,7 @@ pub enum AttachmentCategory {
     Tech,
     Media,
     Vault,
+    Notes,
 }
 
 impl AttachmentCategory {
@@ -19,8 +20,9 @@ impl AttachmentCategory {
             "tech" => Ok(Self::Tech),
             "media" => Ok(Self::Media),
             "vault" => Ok(Self::Vault),
+            "notes" => Ok(Self::Notes),
             other => Err(format!(
-                "Categoría de adjunto inválida '{}'. Valores permitidos: tech, media, vault.",
+                "Categoría de adjunto inválida '{}'. Valores permitidos: tech, media, vault, notes.",
                 other
             )),
         }
@@ -31,19 +33,20 @@ impl AttachmentCategory {
             Self::Tech => "tech",
             Self::Media => "media",
             Self::Vault => "vault",
+            Self::Notes => "notes",
         }
     }
 
     /// Target maximum dimension (in pixels) for generated AVIF thumbnails.
-    /// Visual covers (`media` and `vault`) use 512px; technical snippets (`tech`) use 256px.
+    /// Visual covers (`media`, `vault`, `notes`) use 512px; technical snippets (`tech`) use 256px.
     pub const fn thumb_max_size(&self) -> u32 {
         match self {
             Self::Tech => 256,
-            Self::Media | Self::Vault => 512,
+            Self::Media | Self::Vault | Self::Notes => 512,
         }
     }
 
-    pub const ALL: [Self; 3] = [Self::Tech, Self::Media, Self::Vault];
+    pub const ALL: [Self; 4] = [Self::Tech, Self::Media, Self::Vault, Self::Notes];
 }
 
 /// Resolves and ensures the platform-specific application data directory (`app_data_dir`).

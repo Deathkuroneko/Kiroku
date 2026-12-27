@@ -26,7 +26,12 @@ fn resolve_covered_modules(
 ) -> Vec<String> {
     match scope {
         BundleScope::All => {
-            let mut mods = vec!["tech".to_string(), "media".to_string(), "links".to_string()];
+            let mut mods = vec![
+                "tech".to_string(),
+                "media".to_string(),
+                "links".to_string(),
+                "notes".to_string(),
+            ];
             if manifest_includes_vault && include_vault {
                 mods.push("vault".to_string());
             }
@@ -35,6 +40,7 @@ fn resolve_covered_modules(
         BundleScope::Tech => vec!["tech".to_string()],
         BundleScope::Media => vec!["media".to_string()],
         BundleScope::Links => vec!["links".to_string()],
+        BundleScope::Notes => vec!["notes".to_string()],
         BundleScope::Vault => {
             if manifest_includes_vault && include_vault {
                 vec!["vault".to_string()]
@@ -87,6 +93,7 @@ pub async fn preview_dsbundle_import(
     let bundle_media_ids: HashSet<String> = payload.media_items.into_iter().map(|m| m.id).collect();
     let bundle_vault_ids: HashSet<String> = payload.vault_items.into_iter().map(|v| v.id).collect();
     let bundle_link_ids: HashSet<String> = payload.links.into_iter().map(|l| l.id).collect();
+    let bundle_note_ids: HashSet<String> = payload.notes.into_iter().map(|n| n.id).collect();
 
     let mut missing = Vec::new();
 
@@ -242,6 +249,53 @@ pub async fn preview_dsbundle_import(
         }
     }
 
+    if covered_modules.iter().any(|m| m == "notes") {
+        let local_notes: Vec<(String, String, Option<String>, Option<String>, String)> =
+            sqlx::query_as(
+                r#"
+                SELECT n.id, n.title, t.name,
+                       CASE WHEN s.is_system_default = 1 THEN NULL ELSE s.name END,
+                       n.updated_at
+                FROM notes n
+                LEFT JOIN note_subtopics s ON s.id = n.subtopic_id
+                LEFT JOIN note_topics t ON t.id = s.topic_id
+                WHERE n.deleted_at IS NULL
+                "#,
+            )
+            .fetch_all(pool)
+            .await
+            .map_err(|e| format!("Error comparando notas locales: {}", e))?;
+
+        for (id, title, topic_name, sub_name, updated_at) in local_notes {
+            if bundle_note_ids.contains(&id) {
+                continue;
+            }
+            let source_deleted_at = tombstones_map.get(&("notes".into(), id.clone())).cloned();
+            let status = if source_deleted_at.is_some() {
+                "deleted_in_source"
+            } else {
+                "local_only"
+            };
+            let context_label = match (
+                topic_name.as_deref().map(str::trim).filter(|s| !s.is_empty()),
+                sub_name.as_deref().map(str::trim).filter(|s| !s.is_empty()),
+            ) {
+                (Some(t), Some(s)) => format!("{} › {}", t, s),
+                (Some(t), None) => t.to_string(),
+                _ => "Sin tema".to_string(),
+            };
+            missing.push(BundleMissingLocalItem {
+                module: "notes".into(),
+                entity_id: id,
+                title,
+                context_label,
+                updated_at,
+                status: status.into(),
+                source_deleted_at,
+            });
+        }
+    }
+
     missing.sort_by(|a, b| {
         let rank_a = if a.status == "deleted_in_source" { 0 } else { 1 };
         let rank_b = if b.status == "deleted_in_source" { 0 } else { 1 };
@@ -305,6 +359,9 @@ pub async fn apply_bundle_discards_tx(
             }
             "links" => {
                 "UPDATE links SET deleted_at = ?1, updated_at = ?1 WHERE id = ?2 AND deleted_at IS NULL"
+            }
+            "notes" => {
+                "UPDATE notes SET deleted_at = ?1, updated_at = ?1 WHERE id = ?2 AND deleted_at IS NULL"
             }
             _ => continue,
         };

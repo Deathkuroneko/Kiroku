@@ -175,8 +175,54 @@ fn sweep_unreferenced_disk_files(
     (files_removed, bytes_freed)
 }
 
-/// Removes all unreferenced DB rows from `attachments` AND sweeps any dangling `.avif`
-/// files inside `attachments/{tech,media,vault}` (including `thumb/`) not tracked in SQLite.
+/// Deletes physical AVIF files from `attachments/notes/` when no `note_attachments` row
+/// (active or trashed note) and no `attachments` row still references those paths.
+pub async fn cleanup_note_attachment_paths_if_orphan(
+    pool: &SqlitePool,
+    data_dir: Option<&Path>,
+    paths: &[(String, String)],
+) -> Result<(), String> {
+    let Some(dir) = data_dir else {
+        return Ok(());
+    };
+    if paths.is_empty() {
+        return Ok(());
+    }
+
+    let mut unique_paths = HashSet::new();
+    for (fp, tp) in paths {
+        if !fp.trim().is_empty() {
+            unique_paths.insert(fp.trim().to_string());
+        }
+        if !tp.trim().is_empty() {
+            unique_paths.insert(tp.trim().to_string());
+        }
+    }
+
+    for rel in unique_paths {
+        let (refs,): (i64,) = sqlx::query_as(
+            r#"
+            SELECT
+                (SELECT COUNT(*) FROM note_attachments WHERE file_path = ?1 OR thumb_path = ?1)
+              + (SELECT COUNT(*) FROM attachments WHERE relative_path = ?1 OR thumb_path = ?1)
+            "#,
+        )
+        .bind(&rel)
+        .fetch_one(pool)
+        .await
+        .map_err(|e| format!("Error verificando referencias de '{}': {}", rel, e))?;
+
+        if refs == 0 {
+            if let Ok(full_path) = resolve_in_dir(dir, &rel) {
+                let _ = remove_file_if_exists(&full_path);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Removes all unreferenced DB rows from `attachments` (and unlinked `note_attachments`)
+/// AND sweeps any dangling `.avif` files inside `attachments/{tech,media,vault,notes}` (including `thumb/`).
 pub async fn sweep_all_orphan_attachments_in_dir(
     pool: &SqlitePool,
     data_dir: &Path,
@@ -193,14 +239,28 @@ pub async fn sweep_all_orphan_attachments_in_dir(
         report.bytes_freed += b;
     }
 
+    // Remove staged/unlinked note_attachments (note_id IS NULL)
+    let unlinked_notes_res = sqlx::query("DELETE FROM note_attachments WHERE note_id IS NULL")
+        .execute(pool)
+        .await
+        .map_err(|e| format!("Error limpiando adjuntos de notas sin vincular: {}", e))?;
+    report.db_rows_removed += unlinked_notes_res.rows_affected();
+
     let active_paths: Vec<(String, String)> =
         sqlx::query_as("SELECT relative_path, thumb_path FROM attachments")
             .fetch_all(pool)
             .await
             .map_err(|e| format!("Error listando rutas activas de adjuntos: {}", e))?;
 
-    let mut referenced = HashSet::with_capacity(active_paths.len() * 2);
-    for (rel, thumb) in active_paths {
+    let active_note_paths: Vec<(String, String)> = sqlx::query_as(
+        "SELECT file_path, thumb_path FROM note_attachments WHERE note_id IS NOT NULL",
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(|e| format!("Error listando rutas activas de adjuntos de notas: {}", e))?;
+
+    let mut referenced = HashSet::with_capacity((active_paths.len() + active_note_paths.len()) * 2);
+    for (rel, thumb) in active_paths.into_iter().chain(active_note_paths) {
         if let Ok(norm) = normalize_relative_path(Path::new(&rel)) {
             referenced.insert(norm);
         }

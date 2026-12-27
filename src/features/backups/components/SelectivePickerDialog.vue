@@ -8,40 +8,68 @@ import TabList from "primevue/tablist";
 import Tab from "primevue/tab";
 import TabPanels from "primevue/tabpanels";
 import TabPanel from "primevue/tabpanel";
-import { CheckSquare, Code2, Film, Link2, Loader2, Search, ShieldCheck, Square } from "@lucide/vue";
+import {
+  CheckSquare,
+  Code2,
+  Film,
+  Link2,
+  Loader2,
+  NotebookPen,
+  Search,
+  ShieldCheck,
+  Square,
+} from "@lucide/vue";
 
 import type { SelectableItemSummary, SelectableItemsResponse } from "@/types/backup";
 import { bundleListSelectableItems, isTauriRuntime } from "@/api";
 import { useUiStore } from "@/stores/useUiStore";
 
-type PickerTab = "tech" | "media" | "links" | "vault";
+type PickerTab = "tech" | "media" | "links" | "notes" | "vault";
 
 const props = defineProps<{
   visible: boolean;
   techIds: string[];
   mediaIds: string[];
   linkIds: string[];
+  noteIds: string[];
   vaultIds: string[];
 }>();
 
 const emit = defineEmits<{
   "update:visible": [val: boolean];
-  apply: [payload: { techIds: string[]; mediaIds: string[]; linkIds: string[]; vaultIds: string[] }];
+  apply: [
+    payload: {
+      techIds: string[];
+      mediaIds: string[];
+      linkIds: string[];
+      noteIds: string[];
+      vaultIds: string[];
+    },
+  ];
 }>();
 
 const ui = useUiStore();
 const loading = ref(false);
 const activeTab = ref<PickerTab>("tech");
 const search = ref("");
-const data = ref<SelectableItemsResponse>({ tech: [], media: [], links: [], vault: [] });
+const data = ref<SelectableItemsResponse>({
+  tech: [],
+  media: [],
+  links: [],
+  notes: [],
+  vault: [],
+});
 
 const localTech = ref<Set<string>>(new Set());
 const localMedia = ref<Set<string>>(new Set());
 const localLinks = ref<Set<string>>(new Set());
+const localNotes = ref<Set<string>>(new Set());
 const localVault = ref<Set<string>>(new Set());
 
 const visibleTabs = computed<PickerTab[]>(() =>
-  ui.vaultVisible ? ["tech", "media", "links", "vault"] : ["tech", "media", "links"],
+  ui.vaultVisible
+    ? ["tech", "media", "links", "notes", "vault"]
+    : ["tech", "media", "links", "notes"],
 );
 
 watch(
@@ -51,6 +79,7 @@ watch(
     localTech.value = new Set(props.techIds);
     localMedia.value = new Set(props.mediaIds);
     localLinks.value = new Set(props.linkIds);
+    localNotes.value = new Set(props.noteIds);
     localVault.value = new Set(ui.vaultVisible ? props.vaultIds : []);
     search.value = "";
     if (!ui.vaultVisible && activeTab.value === "vault") activeTab.value = "tech";
@@ -63,6 +92,7 @@ watch(
         tech: res.tech,
         media: res.media,
         links: res.links ?? [],
+        notes: res.notes ?? [],
         vault: res.vault,
       };
     } finally {
@@ -86,6 +116,7 @@ const filteredByMod = computed<Record<PickerTab, SelectableItemSummary[]>>(() =>
   tech: filterItems(data.value.tech),
   media: filterItems(data.value.media),
   links: filterItems(data.value.links ?? []),
+  notes: filterItems(data.value.notes ?? []),
   vault: filterItems(data.value.vault),
 }));
 
@@ -94,6 +125,7 @@ const totalSelected = computed(
     localTech.value.size +
     localMedia.value.size +
     localLinks.value.size +
+    localNotes.value.size +
     localVault.value.size,
 );
 
@@ -101,6 +133,7 @@ function getSetRef(mod: PickerTab) {
   if (mod === "tech") return localTech;
   if (mod === "media") return localMedia;
   if (mod === "links") return localLinks;
+  if (mod === "notes") return localNotes;
   return localVault;
 }
 
@@ -128,6 +161,7 @@ function handleApply() {
     techIds: Array.from(localTech.value),
     mediaIds: Array.from(localMedia.value),
     linkIds: Array.from(localLinks.value),
+    noteIds: Array.from(localNotes.value),
     vaultIds: ui.vaultVisible ? Array.from(localVault.value) : [],
   });
   emit("update:visible", false);
@@ -175,6 +209,12 @@ function handleApply() {
             <span class="flex items-center gap-1.5 text-xs">
               <Link2 class="h-3.5 w-3.5" />
               Recursos ({{ localLinks.size }}/{{ (data.links ?? []).length }})
+            </span>
+          </Tab>
+          <Tab value="notes">
+            <span class="flex items-center gap-1.5 text-xs">
+              <NotebookPen class="h-3.5 w-3.5" />
+              Notas ({{ localNotes.size }}/{{ (data.notes ?? []).length }})
             </span>
           </Tab>
           <Tab v-if="ui.vaultVisible" value="vault">

@@ -24,7 +24,7 @@ export interface RestoreStageReport {
   attachments_restored: number;
 }
 
-export type BundleScope = "all" | "tech" | "media" | "vault" | "links" | "custom";
+export type BundleScope = "all" | "tech" | "media" | "vault" | "links" | "notes" | "custom";
 export type BundleImportStrategy = "skip" | "overwrite";
 
 export interface BundleExportRequest {
@@ -35,6 +35,7 @@ export interface BundleExportRequest {
   media_item_ids: string[];
   vault_item_ids: string[];
   link_ids?: string[];
+  note_ids?: string[];
   output_path: string;
 }
 
@@ -49,6 +50,9 @@ export interface BundleCounts {
   vault_items: number;
   link_folders?: number;
   links?: number;
+  note_topics?: number;
+  note_subtopics?: number;
+  notes?: number;
   tags: number;
   storage_roots: number;
   attachments: number;
@@ -80,6 +84,8 @@ export interface BundleImportReport {
   vault_skipped: number;
   links_imported?: number;
   links_skipped?: number;
+  notes_imported?: number;
+  notes_skipped?: number;
   tags_imported: number;
   roots_imported: number;
   attachments_restored: number;
@@ -90,7 +96,7 @@ export interface BundleImportReport {
 export type BundleMissingStatus = "deleted_in_source" | "local_only";
 
 export interface BundleMissingLocalItem {
-  module: "tech" | "media" | "vault" | "links";
+  module: "tech" | "media" | "vault" | "links" | "notes";
   entity_id: string;
   title: string;
   context_label: string;
@@ -100,7 +106,7 @@ export interface BundleMissingLocalItem {
 }
 
 export interface BundleIncomingDeletedItem {
-  module: "tech" | "media" | "vault" | "links";
+  module: "tech" | "media" | "vault" | "links" | "notes";
   entity_id: string;
   title: string;
   context_label: string;
@@ -120,7 +126,7 @@ export interface BundleImportPreview {
 }
 
 export interface BundleDiscardRef {
-  module: "tech" | "media" | "vault" | "links";
+  module: "tech" | "media" | "vault" | "links" | "notes";
   entity_id: string;
 }
 
@@ -136,4 +142,5 @@ export interface SelectableItemsResponse {
   media: SelectableItemSummary[];
   vault: SelectableItemSummary[];
   links?: SelectableItemSummary[];
+  notes?: SelectableItemSummary[];
 }

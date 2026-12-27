@@ -55,5 +55,11 @@ export function getModuleBadgeMeta(module: SearchModule): {
         badgeClass:
           "border-emerald-500/35 bg-emerald-500/15 text-emerald-800 dark:border-emerald-400/30 dark:bg-emerald-400/15 dark:text-emerald-300",
       };
+    case "notes":
+      return {
+        label: "Notas",
+        badgeClass:
+          "border-cyan-500/35 bg-cyan-500/15 text-cyan-800 dark:border-cyan-400/30 dark:bg-cyan-400/15 dark:text-cyan-300",
+      };
   }
 }

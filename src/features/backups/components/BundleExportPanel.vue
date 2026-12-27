@@ -14,6 +14,7 @@ import {
   Film,
   Link2,
   ListChecks,
+  NotebookPen,
   ShieldCheck,
 } from "@lucide/vue";
 
@@ -32,6 +33,7 @@ const pickerOpen = ref(false);
 const selectedTechIds = ref<string[]>([]);
 const selectedMediaIds = ref<string[]>([]);
 const selectedLinkIds = ref<string[]>([]);
+const selectedNoteIds = ref<string[]>([]);
 const selectedVaultIds = ref<string[]>([]);
 
 const exporting = ref(false);
@@ -57,13 +59,14 @@ const scopeOptions = computed(() => {
       value: "all",
       label: "Biblioteca completa",
       desc: ui.vaultVisible
-        ? "Tech, Media, Recursos y Vault"
-        : "Tech, Media y Recursos (Vault oculto)",
+        ? "Tech, Media, Recursos, Notas y Vault"
+        : "Tech, Media, Recursos y Notas (Vault oculto)",
       icon: Archive,
     },
     { value: "tech", label: "Solo Tech", desc: "Espacios, secciones, temas y snippets", icon: Code2 },
     { value: "media", label: "Solo Media", desc: "Bibliotecas, colecciones y fichas", icon: Film },
     { value: "links", label: "Solo Recursos", desc: "Carpetas, enlaces, notas y tags", icon: Link2 },
+    { value: "notes", label: "Solo Notas", desc: "Temas, subtemas, Markdown e imágenes", icon: NotebookPen },
   ];
   if (ui.vaultVisible) {
     base.push({ value: "vault", label: "Solo Vault", desc: "Registros privados y raíces", icon: ShieldCheck });
@@ -82,6 +85,7 @@ const customTotal = computed(
     selectedTechIds.value.length +
     selectedMediaIds.value.length +
     selectedLinkIds.value.length +
+    selectedNoteIds.value.length +
     selectedVaultIds.value.length,
 );
 
@@ -95,11 +99,13 @@ function handleApplySelection(payload: {
   techIds: string[];
   mediaIds: string[];
   linkIds: string[];
+  noteIds: string[];
   vaultIds: string[];
 }) {
   selectedTechIds.value = payload.techIds;
   selectedMediaIds.value = payload.mediaIds;
   selectedLinkIds.value = payload.linkIds;
+  selectedNoteIds.value = payload.noteIds;
   selectedVaultIds.value = payload.vaultIds;
 }
 
@@ -133,6 +139,7 @@ async function handleExport() {
       tech_snippet_ids: selectedTechIds.value,
       media_item_ids: selectedMediaIds.value,
       link_ids: selectedLinkIds.value,
+      note_ids: selectedNoteIds.value,
       vault_item_ids: ui.vaultVisible ? selectedVaultIds.value : [],
       output_path: outputPath,
     });
@@ -211,7 +218,8 @@ onUnmounted(() => {
       <span class="text-surface-600 dark:text-surface-300">
         Seleccionado: <strong>{{ selectedTechIds.length }}</strong> Tech ·
         <strong>{{ selectedMediaIds.length }}</strong> Media ·
-        <strong>{{ selectedLinkIds.length }}</strong> Recursos
+        <strong>{{ selectedLinkIds.length }}</strong> Recursos ·
+        <strong>{{ selectedNoteIds.length }}</strong> Notas
         <template v-if="ui.vaultVisible">
           · <strong>{{ selectedVaultIds.length }}</strong> Vault
         </template>
@@ -256,7 +264,8 @@ onUnmounted(() => {
       <p class="text-[11px]">
         Tech: <strong>{{ lastReport.manifest.counts.tech_snippets }}</strong> · Media:
         <strong>{{ lastReport.manifest.counts.media_items }}</strong> · Recursos:
-        <strong>{{ lastReport.manifest.counts.links ?? 0 }}</strong> · Vault:
+        <strong>{{ lastReport.manifest.counts.links ?? 0 }}</strong> · Notas:
+        <strong>{{ lastReport.manifest.counts.notes ?? 0 }}</strong> · Vault:
         <strong>{{ lastReport.manifest.counts.vault_items }}</strong> · Tags:
         <strong>{{ lastReport.manifest.counts.tags }}</strong> · Imágenes AVIF:
         <strong>{{ lastReport.images_packed }}</strong>
@@ -268,6 +277,7 @@ onUnmounted(() => {
       :tech-ids="selectedTechIds"
       :media-ids="selectedMediaIds"
       :link-ids="selectedLinkIds"
+      :note-ids="selectedNoteIds"
       :vault-ids="selectedVaultIds"
       @apply="handleApplySelection"
     />

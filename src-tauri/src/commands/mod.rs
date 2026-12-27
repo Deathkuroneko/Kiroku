@@ -3,6 +3,7 @@ pub mod core_commands;
 pub mod link_commands;
 pub mod media_commands;
 pub mod media_module_commands;
+pub mod note_commands;
 pub mod search_commands;
 pub mod system_commands;
 pub mod tech_commands;

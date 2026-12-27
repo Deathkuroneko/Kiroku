@@ -1,6 +1,7 @@
 pub mod attachments_repo;
 pub mod links_repo;
 pub mod media_repo;
+pub mod notes_repo;
 pub mod search_repo;
 pub mod settings_repo;
 pub mod storage_roots_repo;

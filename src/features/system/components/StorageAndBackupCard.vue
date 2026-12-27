@@ -51,6 +51,7 @@ const backupHealthy = computed(() =>
 function bucketBarColor(key: string): string {
   if (key === "tech") return "bg-sky-500";
   if (key === "media") return "bg-violet-500";
+  if (key === "notes") return "bg-cyan-500";
   return "bg-emerald-500";
 }
 

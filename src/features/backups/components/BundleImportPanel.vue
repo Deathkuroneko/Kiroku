@@ -24,6 +24,7 @@ import { useCoreStore } from "@/stores/useCoreStore";
 import { useTechStore } from "@/stores/useTechStore";
 import { useMediaStore } from "@/stores/useMediaStore";
 import { useLinksStore } from "@/stores/useLinksStore";
+import { useNotesStore } from "@/stores/useNotesStore";
 import { useVaultStore } from "@/stores/useVaultStore";
 import BundleIncomingDeletedPanel from "@/features/backups/components/BundleIncomingDeletedPanel.vue";
 import BundleReconciliationPanel from "@/features/backups/components/BundleReconciliationPanel.vue";
@@ -34,6 +35,7 @@ const core = useCoreStore();
 const tech = useTechStore();
 const media = useMediaStore();
 const links = useLinksStore();
+const notes = useNotesStore();
 const vault = useVaultStore();
 
 const bundlePath = ref("");
@@ -138,6 +140,7 @@ async function handleImport() {
       tech.initTech(),
       media.initMedia(),
       links.initLinks(),
+      notes.initNotes(),
       vault.initVault(),
     ]);
     await runPreview(bundlePath.value);
@@ -146,6 +149,7 @@ async function handleImport() {
       report.tech_imported +
       report.media_imported +
       (report.links_imported ?? 0) +
+      (report.notes_imported ?? 0) +
       report.vault_imported;
     const trashPart =
       report.moved_to_trash > 0 ? ` · ${report.moved_to_trash} enviado(s) a Papelera` : "";
@@ -234,7 +238,7 @@ onUnmounted(() => {
         Exportado el {{ formatDate(manifest.exported_at) }}
       </p>
 
-      <div :class="['grid grid-cols-2 gap-2', ui.vaultVisible ? 'sm:grid-cols-6' : 'sm:grid-cols-5']">
+      <div :class="['grid grid-cols-2 gap-2 sm:grid-cols-4', ui.vaultVisible ? 'lg:grid-cols-7' : 'lg:grid-cols-6']">
         <div class="rounded-lg border border-surface-200 bg-surface-0 px-2.5 py-2 dark:border-surface-800 dark:bg-surface-900">
           <p class="text-[10px] text-surface-400">Tech snippets</p>
           <p class="text-sm font-bold">{{ manifest.counts.tech_snippets }}</p>
@@ -246,6 +250,10 @@ onUnmounted(() => {
         <div class="rounded-lg border border-surface-200 bg-surface-0 px-2.5 py-2 dark:border-surface-800 dark:bg-surface-900">
           <p class="text-[10px] text-surface-400">Recursos</p>
           <p class="text-sm font-bold">{{ manifest.counts.links ?? 0 }}</p>
+        </div>
+        <div class="rounded-lg border border-surface-200 bg-surface-0 px-2.5 py-2 dark:border-surface-800 dark:bg-surface-900">
+          <p class="text-[10px] text-surface-400">Notas</p>
+          <p class="text-sm font-bold">{{ manifest.counts.notes ?? 0 }}</p>
         </div>
         <div
           v-if="ui.vaultVisible"
@@ -370,6 +378,7 @@ onUnmounted(() => {
         Tech: <strong>{{ lastReport.tech_imported }}</strong> imp. ({{ lastReport.tech_skipped }} om.) ·
         Media: <strong>{{ lastReport.media_imported }}</strong> imp. ({{ lastReport.media_skipped }} om.) ·
         Recursos: <strong>{{ lastReport.links_imported ?? 0 }}</strong> imp. ({{ lastReport.links_skipped ?? 0 }} om.) ·
+        Notas: <strong>{{ lastReport.notes_imported ?? 0 }}</strong> imp. ({{ lastReport.notes_skipped ?? 0 }} om.) ·
         <template v-if="ui.vaultVisible">
           Vault: <strong>{{ lastReport.vault_imported }}</strong> imp. ({{ lastReport.vault_skipped }} om.) ·
         </template>

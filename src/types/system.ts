@@ -11,7 +11,7 @@ export interface StorageBucketDto {
 }
 
 export interface RecentActivityItemDto {
-  module: "tech" | "media" | "vault" | "links";
+  module: "tech" | "media" | "vault" | "links" | "notes";
   entity_id: string;
   title: string;
   context_label: string;
@@ -43,6 +43,7 @@ export interface SystemOverviewDto {
   tech_counts: ModuleCountDto;
   media_counts: ModuleCountDto;
   links_counts: ModuleCountDto;
+  notes_counts: ModuleCountDto;
   vault_counts: ModuleCountDto | null;
   total_tags: number;
   total_storage_roots: number;

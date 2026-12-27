@@ -61,6 +61,7 @@ pub enum BundleScope {
     Media,
     Vault,
     Links,
+    Notes,
     Custom,
 }
 
@@ -86,6 +87,8 @@ pub struct BundleExportRequest {
     pub vault_item_ids: Vec<String>,
     #[serde(default)]
     pub link_ids: Vec<String>,
+    #[serde(default)]
+    pub note_ids: Vec<String>,
     pub output_path: String,
 }
 
@@ -107,6 +110,12 @@ pub struct BundleCounts {
     pub link_folders: u64,
     #[serde(default)]
     pub links: u64,
+    #[serde(default)]
+    pub note_topics: u64,
+    #[serde(default)]
+    pub note_subtopics: u64,
+    #[serde(default)]
+    pub notes: u64,
     pub tags: u64,
     pub storage_roots: u64,
     pub attachments: u64,
@@ -143,6 +152,10 @@ pub struct BundleImportReport {
     pub links_imported: u64,
     #[serde(default)]
     pub links_skipped: u64,
+    #[serde(default)]
+    pub notes_imported: u64,
+    #[serde(default)]
+    pub notes_skipped: u64,
     pub tags_imported: u64,
     pub roots_imported: u64,
     pub attachments_restored: u64,
@@ -213,6 +226,8 @@ pub struct SelectableItemsResponse {
     pub vault: Vec<SelectableItemSummary>,
     #[serde(default)]
     pub links: Vec<SelectableItemSummary>,
+    #[serde(default)]
+    pub notes: Vec<SelectableItemSummary>,
 }
 
 // ==========================================
@@ -435,6 +450,55 @@ pub struct BundleLinkTagRow {
     pub tag_id: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct BundleNoteTopicRow {
+    pub id: String,
+    pub name: String,
+    pub color: Option<String>,
+    pub sort_order: i64,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct BundleNoteSubtopicRow {
+    pub id: String,
+    pub topic_id: String,
+    pub name: String,
+    #[serde(default)]
+    pub is_system_default: i64,
+    pub sort_order: i64,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct BundleNoteRow {
+    pub id: String,
+    pub subtopic_id: Option<String>,
+    pub title: String,
+    pub content: String,
+    pub is_favorite: i64,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct BundleNoteTagRow {
+    pub note_id: String,
+    pub tag_id: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct BundleNoteAttachmentRow {
+    pub id: String,
+    pub note_id: String,
+    pub file_path: String,
+    pub thumb_path: String,
+    pub sha256: String,
+    pub created_at: String,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct BundlePayload {
     #[serde(default)]
@@ -473,6 +537,16 @@ pub struct BundlePayload {
     pub links: Vec<BundleLinkRow>,
     #[serde(default)]
     pub link_tags: Vec<BundleLinkTagRow>,
+    #[serde(default)]
+    pub note_topics: Vec<BundleNoteTopicRow>,
+    #[serde(default)]
+    pub note_subtopics: Vec<BundleNoteSubtopicRow>,
+    #[serde(default)]
+    pub notes: Vec<BundleNoteRow>,
+    #[serde(default)]
+    pub note_tags: Vec<BundleNoteTagRow>,
+    #[serde(default)]
+    pub note_attachments: Vec<BundleNoteAttachmentRow>,
     #[serde(default)]
     pub tombstones: Vec<BundleTombstone>,
 }

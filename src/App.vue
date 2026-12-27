@@ -10,6 +10,9 @@ import VaultView from "@/features/vault/VaultView.vue";
 const LinksView = defineAsyncComponent(
   () => import("@/features/links/LinksView.vue"),
 );
+const NotesView = defineAsyncComponent(
+  () => import("@/features/notes/NotesView.vue"),
+);
 const SystemOverviewView = defineAsyncComponent(
   () => import("@/features/system/SystemOverviewView.vue"),
 );
@@ -26,6 +29,7 @@ const viewMap: Record<AppSection, Component> = {
   tech: TechView,
   media: MediaView,
   links: LinksView,
+  notes: NotesView,
   vault: VaultView,
   overview: SystemOverviewView,
   backups: BackupsView,

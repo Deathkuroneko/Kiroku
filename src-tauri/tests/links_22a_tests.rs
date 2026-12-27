@@ -496,6 +496,7 @@ async fn test_links_trash_tombstones_dsbundle_reconcile_and_legacy_compat() {
             media_item_ids: Vec::new(),
             vault_item_ids: Vec::new(),
             link_ids: Vec::new(),
+            note_ids: Vec::new(),
             output_path: b1.to_string_lossy().to_string(),
         },
     )
@@ -570,6 +571,7 @@ async fn test_links_trash_tombstones_dsbundle_reconcile_and_legacy_compat() {
             media_item_ids: Vec::new(),
             vault_item_ids: Vec::new(),
             link_ids: Vec::new(),
+            note_ids: Vec::new(),
             output_path: b2.to_string_lossy().to_string(),
         },
     )
@@ -651,6 +653,7 @@ async fn test_links_trash_tombstones_dsbundle_reconcile_and_legacy_compat() {
             media_item_ids: Vec::new(),
             vault_item_ids: Vec::new(),
             link_ids: vec![l_keep.id.clone()],
+            note_ids: Vec::new(),
             output_path: b_custom.to_string_lossy().to_string(),
         },
     )

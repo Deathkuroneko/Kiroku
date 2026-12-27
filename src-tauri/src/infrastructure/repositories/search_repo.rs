@@ -8,7 +8,7 @@ use crate::domain::search::{
 };
 use crate::infrastructure::db::text_normalizer::normalize_for_search;
 
-const VALID_MODULES: [&str; 4] = ["tech", "media", "vault", "links"];
+const VALID_MODULES: [&str; 5] = ["tech", "media", "vault", "links", "notes"];
 
 fn validate_module_filter(module_filter: Option<&str>) -> Result<Option<String>, String> {
     match module_filter.map(str::trim).filter(|s| !s.is_empty()) {
@@ -19,7 +19,7 @@ fn validate_module_filter(module_filter: Option<&str>) -> Result<Option<String>,
                 Ok(Some(lower))
             } else {
                 Err(format!(
-                    "Filtro de módulo inválido '{}'. Permitidos: tech, media, vault, links.",
+                    "Filtro de módulo inválido '{}'. Permitidos: tech, media, vault, links, notes.",
                     m
                 ))
             }
@@ -36,44 +36,91 @@ async fn enrich_links_context_labels(
         .filter(|h| h.module == "links")
         .map(|h| h.entity_id.as_str())
         .collect();
-    if link_ids.is_empty() {
-        return Ok(());
-    }
+    if !link_ids.is_empty() {
+        let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new(
+            r#"
+            SELECT l.id, f.name, l.kind
+            FROM links l
+            LEFT JOIN link_folders f ON f.id = l.folder_id
+            WHERE l.id IN (
+            "#,
+        );
+        let mut sep = qb.separated(", ");
+        for id in &link_ids {
+            sep.push_bind(*id);
+        }
+        sep.push_unseparated(")");
 
-    let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new(
-        r#"
-        SELECT l.id, f.name, l.kind
-        FROM links l
-        LEFT JOIN link_folders f ON f.id = l.folder_id
-        WHERE l.id IN (
-        "#,
-    );
-    let mut sep = qb.separated(", ");
-    for id in &link_ids {
-        sep.push_bind(*id);
-    }
-    sep.push_unseparated(")");
+        let rows: Vec<(String, Option<String>, String)> = qb
+            .build_query_as()
+            .fetch_all(pool)
+            .await
+            .map_err(|e| format!("Error resolviendo contexto de recursos en búsqueda: {}", e))?;
 
-    let rows: Vec<(String, Option<String>, String)> = qb
-        .build_query_as()
-        .fetch_all(pool)
-        .await
-        .map_err(|e| format!("Error resolviendo contexto de recursos en búsqueda: {}", e))?;
+        let mut labels: HashMap<String, String> = HashMap::new();
+        for (id, folder_name, kind) in rows {
+            let label = match folder_name.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                Some(fname) => format!("{} › {}", fname, kind),
+                None => kind,
+            };
+            labels.insert(id, label);
+        }
 
-    let mut labels: HashMap<String, String> = HashMap::new();
-    for (id, folder_name, kind) in rows {
-        let label = match folder_name.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-            Some(fname) => format!("{} › {}", fname, kind),
-            None => kind,
-        };
-        labels.insert(id, label);
-    }
-
-    for hit in hits.iter_mut() {
-        if hit.module == "links" {
-            hit.context_label = labels.get(&hit.entity_id).cloned();
+        for hit in hits.iter_mut() {
+            if hit.module == "links" {
+                hit.context_label = labels.get(&hit.entity_id).cloned();
+            }
         }
     }
+
+    let note_ids: Vec<&str> = hits
+        .iter()
+        .filter(|h| h.module == "notes")
+        .map(|h| h.entity_id.as_str())
+        .collect();
+    if !note_ids.is_empty() {
+        let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new(
+            r#"
+            SELECT n.id, t.name,
+                   CASE WHEN s.is_system_default = 1 THEN NULL ELSE s.name END
+            FROM notes n
+            LEFT JOIN note_subtopics s ON s.id = n.subtopic_id
+            LEFT JOIN note_topics t ON t.id = s.topic_id
+            WHERE n.id IN (
+            "#,
+        );
+        let mut sep = qb.separated(", ");
+        for id in &note_ids {
+            sep.push_bind(*id);
+        }
+        sep.push_unseparated(")");
+
+        let rows: Vec<(String, Option<String>, Option<String>)> = qb
+            .build_query_as()
+            .fetch_all(pool)
+            .await
+            .map_err(|e| format!("Error resolviendo contexto de notas en búsqueda: {}", e))?;
+
+        let mut labels: HashMap<String, String> = HashMap::new();
+        for (id, topic_name, sub_name) in rows {
+            let label = match (
+                topic_name.as_deref().map(str::trim).filter(|s| !s.is_empty()),
+                sub_name.as_deref().map(str::trim).filter(|s| !s.is_empty()),
+            ) {
+                (Some(t), Some(s)) => format!("{} › {}", t, s),
+                (Some(t), None) => t.to_string(),
+                _ => "Sin tema".to_string(),
+            };
+            labels.insert(id, label);
+        }
+
+        for hit in hits.iter_mut() {
+            if hit.module == "notes" {
+                hit.context_label = labels.get(&hit.entity_id).cloned();
+            }
+        }
+    }
+
     Ok(())
 }
 

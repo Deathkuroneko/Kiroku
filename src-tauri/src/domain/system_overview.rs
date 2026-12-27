@@ -51,6 +51,7 @@ pub struct SystemOverviewDto {
     pub tech_counts: ModuleCountDto,
     pub media_counts: ModuleCountDto,
     pub links_counts: ModuleCountDto,
+    pub notes_counts: ModuleCountDto,
     pub vault_counts: Option<ModuleCountDto>,
     pub total_tags: i64,
     pub total_storage_roots: i64,

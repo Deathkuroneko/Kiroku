@@ -7,7 +7,7 @@ use tauri::Manager;
 
 use commands::{
     backup_commands, core_commands, link_commands, media_commands, media_module_commands,
-    search_commands, system_commands, tech_commands, vault_commands,
+    note_commands, search_commands, system_commands, tech_commands, vault_commands,
 };
 use infrastructure::db::{init_db, DbState};
 use infrastructure::paths::ensure_attachment_directories;
@@ -129,6 +129,24 @@ pub fn run() {
             link_commands::links_hard_delete,
             link_commands::links_list_trash,
             link_commands::links_empty_trash,
+            note_commands::notes_get_tree,
+            note_commands::notes_save_topic,
+            note_commands::notes_soft_delete_topic,
+            note_commands::notes_save_subtopic,
+            note_commands::notes_soft_delete_subtopic,
+            note_commands::notes_list,
+            note_commands::notes_get_by_id,
+            note_commands::notes_save,
+            note_commands::notes_toggle_favorite,
+            note_commands::notes_upload_image_bytes,
+            note_commands::notes_upload_image_path,
+            note_commands::notes_soft_delete,
+            note_commands::notes_restore,
+            note_commands::notes_hard_delete,
+            note_commands::notes_list_trash,
+            note_commands::notes_empty_trash,
+            note_commands::notes_export_text,
+            note_commands::notes_export_zip,
             backup_commands::backup_get_config,
             backup_commands::backup_save_config,
             backup_commands::backup_run_incremental,

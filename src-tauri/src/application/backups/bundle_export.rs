@@ -381,6 +381,103 @@ async fn load_links_slice(
     Ok(())
 }
 
+async fn load_notes_slice(
+    pool: &SqlitePool,
+    req: &BundleExportRequest,
+    payload: &mut BundlePayload,
+) -> Result<(), String> {
+    let include_all = matches!(req.scope, BundleScope::All | BundleScope::Notes);
+    let custom_ids: HashSet<String> = if req.scope == BundleScope::Custom {
+        req.note_ids
+            .iter()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect()
+    } else {
+        HashSet::new()
+    };
+
+    if !include_all && custom_ids.is_empty() {
+        return Ok(());
+    }
+
+    payload.notes = if include_all {
+        sqlx::query_as(
+            "SELECT id, subtopic_id, title, content, is_favorite, created_at, updated_at FROM notes WHERE deleted_at IS NULL",
+        )
+        .fetch_all(pool)
+        .await
+        .map_err(|e| format!("Error exportando notes: {}", e))?
+    } else {
+        fetch_by_ids(
+            pool,
+            "SELECT id, subtopic_id, title, content, is_favorite, created_at, updated_at FROM notes WHERE deleted_at IS NULL AND id IN",
+            &custom_ids,
+            "",
+        )
+        .await?
+    };
+
+    let note_ids: HashSet<String> = payload.notes.iter().map(|n| n.id.clone()).collect();
+    payload.note_tags = fetch_by_ids(
+        pool,
+        "SELECT note_id, tag_id FROM note_tags WHERE note_id IN",
+        &note_ids,
+        "",
+    )
+    .await?;
+
+    payload.note_attachments = fetch_by_ids(
+        pool,
+        "SELECT id, note_id, file_path, thumb_path, sha256, created_at FROM note_attachments WHERE note_id IN",
+        &note_ids,
+        "ORDER BY created_at ASC",
+    )
+    .await?;
+
+    if include_all {
+        payload.note_topics = sqlx::query_as(
+            "SELECT id, name, color, sort_order, created_at, updated_at FROM note_topics WHERE deleted_at IS NULL",
+        )
+        .fetch_all(pool)
+        .await
+        .map_err(|e| format!("Error exportando note_topics: {}", e))?;
+        payload.note_subtopics = sqlx::query_as(
+            "SELECT id, topic_id, name, is_system_default, sort_order, created_at, updated_at FROM note_subtopics WHERE deleted_at IS NULL",
+        )
+        .fetch_all(pool)
+        .await
+        .map_err(|e| format!("Error exportando note_subtopics: {}", e))?;
+    } else {
+        let sub_ids: HashSet<String> = payload
+            .notes
+            .iter()
+            .filter_map(|n| n.subtopic_id.clone())
+            .collect();
+        payload.note_subtopics = fetch_by_ids(
+            pool,
+            "SELECT id, topic_id, name, is_system_default, sort_order, created_at, updated_at FROM note_subtopics WHERE id IN",
+            &sub_ids,
+            "",
+        )
+        .await?;
+        let topic_ids: HashSet<String> = payload
+            .note_subtopics
+            .iter()
+            .map(|s| s.topic_id.clone())
+            .collect();
+        payload.note_topics = fetch_by_ids(
+            pool,
+            "SELECT id, name, color, sort_order, created_at, updated_at FROM note_topics WHERE id IN",
+            &topic_ids,
+            "",
+        )
+        .await?;
+    }
+
+    Ok(())
+}
+
 async fn load_dependencies(
     pool: &SqlitePool,
     req: &BundleExportRequest,
@@ -403,6 +500,9 @@ async fn load_dependencies(
         }
         for lt in &payload.link_tags {
             tag_ids.insert(lt.tag_id.clone());
+        }
+        for nt in &payload.note_tags {
+            tag_ids.insert(nt.tag_id.clone());
         }
         payload.tags = fetch_by_ids(
             pool,
@@ -479,6 +579,7 @@ async fn load_tombstones(
             modules.push("tech");
             modules.push("media");
             modules.push("links");
+            modules.push("notes");
             if req.include_vault {
                 modules.push("vault");
             }
@@ -486,6 +587,7 @@ async fn load_tombstones(
         BundleScope::Tech => modules.push("tech"),
         BundleScope::Media => modules.push("media"),
         BundleScope::Links => modules.push("links"),
+        BundleScope::Notes => modules.push("notes"),
         BundleScope::Vault => {
             if req.include_vault {
                 modules.push("vault");
@@ -510,6 +612,9 @@ async fn load_tombstones(
     for l in &payload.links {
         active_keys.insert(("links".into(), l.id.clone()));
     }
+    for n in &payload.notes {
+        active_keys.insert(("notes".into(), n.id.clone()));
+    }
 
     let mut merged: HashMap<(String, String), String> = HashMap::new();
     let stored = tombstones_repo::list_tombstones_for_modules(pool, &modules).await?;
@@ -528,6 +633,7 @@ async fn load_tombstones(
             "media" => "SELECT id, deleted_at FROM media_items WHERE deleted_at IS NOT NULL",
             "vault" => "SELECT id, deleted_at FROM vault_items WHERE deleted_at IS NOT NULL",
             "links" => "SELECT id, deleted_at FROM links WHERE deleted_at IS NOT NULL",
+            "notes" => "SELECT id, deleted_at FROM notes WHERE deleted_at IS NOT NULL",
             _ => continue,
         };
         let rows: Vec<(String, String)> = sqlx::query_as(sql)
@@ -582,13 +688,14 @@ pub async fn export_dsbundle_in_dir(
     load_media_slice(pool, req, &mut payload).await?;
     load_vault_slice(pool, req, &mut payload).await?;
     load_links_slice(pool, req, &mut payload).await?;
+    load_notes_slice(pool, req, &mut payload).await?;
     load_dependencies(pool, req, &mut payload).await?;
     load_tombstones(pool, req, &mut payload).await?;
 
     let includes_vault = match req.scope {
         BundleScope::All | BundleScope::Vault => req.include_vault,
         BundleScope::Custom => req.include_vault && !payload.vault_items.is_empty(),
-        BundleScope::Tech | BundleScope::Media | BundleScope::Links => false,
+        BundleScope::Tech | BundleScope::Media | BundleScope::Links | BundleScope::Notes => false,
     };
 
     let manifest = BundleManifest {
@@ -609,9 +716,12 @@ pub async fn export_dsbundle_in_dir(
             vault_items: payload.vault_items.len() as u64,
             link_folders: payload.link_folders.len() as u64,
             links: payload.links.len() as u64,
+            note_topics: payload.note_topics.len() as u64,
+            note_subtopics: payload.note_subtopics.len() as u64,
+            notes: payload.notes.len() as u64,
             tags: payload.tags.len() as u64,
             storage_roots: payload.storage_roots.len() as u64,
-            attachments: payload.attachments.len() as u64,
+            attachments: (payload.attachments.len() + payload.note_attachments.len()) as u64,
         },
     };
 
@@ -644,11 +754,22 @@ pub async fn export_dsbundle_in_dir(
     zip.write_all(&data_bytes).map_err(|e| e.to_string())?;
 
     let mut images_packed = 0_u64;
-    if req.include_images && !payload.attachments.is_empty() {
+    if req.include_images && (!payload.attachments.is_empty() || !payload.note_attachments.is_empty())
+    {
         emit_backup_progress(app, "Empaquetando imágenes AVIF (Stored)...", 70);
         let mut packed_paths = HashSet::new();
-        for att in &payload.attachments {
-            for rel in [&att.relative_path, &att.thumb_path] {
+        let all_pairs = payload
+            .attachments
+            .iter()
+            .map(|a| (a.relative_path.as_str(), a.thumb_path.as_str()))
+            .chain(
+                payload
+                    .note_attachments
+                    .iter()
+                    .map(|na| (na.file_path.as_str(), na.thumb_path.as_str())),
+            );
+        for (rel_a, rel_b) in all_pairs {
+            for rel in [rel_a, rel_b] {
                 let Ok(norm) = normalize_relative_path(Path::new(rel)) else {
                     continue;
                 };

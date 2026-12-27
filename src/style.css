@@ -67,3 +67,265 @@
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(148, 163, 184, 0.45);
 }
+
+/* Printable note sheet (hidden on screen, forced clean light mode on print) */
+#kiroku-print-sheet {
+  display: none;
+}
+
+@page {
+  margin: 16mm;
+}
+
+@media print {
+  html,
+  html.dark,
+  body,
+  html.dark body {
+    height: auto !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #111827 !important;
+    color-scheme: light !important;
+  }
+
+  #app,
+  .p-dialog-mask,
+  .p-popover,
+  .p-toast,
+  .p-menu,
+  .p-confirmdialog {
+    display: none !important;
+  }
+
+  #kiroku-print-sheet {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #111827 !important;
+    font-family:
+      "Inter",
+      -apple-system,
+      BlinkMacSystemFont,
+      "Segoe UI",
+      Roboto,
+      sans-serif;
+    font-size: 10.5pt;
+    line-height: 1.55;
+  }
+
+  #kiroku-print-sheet .kiroku-print-header {
+    border-bottom: 1px solid #cbd5e1;
+    padding-bottom: 10pt;
+    margin-bottom: 14pt;
+  }
+
+  #kiroku-print-sheet .kiroku-print-title {
+    margin: 0 0 6pt 0;
+    font-size: 20pt;
+    font-weight: 700;
+    line-height: 1.25;
+    color: #0f172a;
+  }
+
+  #kiroku-print-sheet .kiroku-print-meta {
+    margin: 0;
+    font-size: 9pt;
+    color: #475569;
+  }
+
+  #kiroku-print-sheet .kiroku-print-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4pt;
+    margin-top: 6pt;
+  }
+
+  #kiroku-print-sheet .kiroku-print-tag {
+    display: inline-block;
+    border: 1px solid #cbd5e1;
+    border-radius: 9999px;
+    background: #f1f5f9;
+    padding: 1.5pt 7pt;
+    font-size: 8.5pt;
+    font-weight: 500;
+    color: #334155;
+  }
+
+  #kiroku-print-sheet .kiroku-print-prose h1 {
+    font-size: 15pt;
+    font-weight: 700;
+    margin: 14pt 0 6pt;
+    color: #0f172a;
+    break-after: avoid;
+  }
+
+  #kiroku-print-sheet .kiroku-print-prose h2 {
+    font-size: 13pt;
+    font-weight: 600;
+    margin: 12pt 0 5pt;
+    color: #0f172a;
+    break-after: avoid;
+  }
+
+  #kiroku-print-sheet .kiroku-print-prose h3 {
+    font-size: 11pt;
+    font-weight: 600;
+    margin: 10pt 0 4pt;
+    color: #0f172a;
+    break-after: avoid;
+  }
+
+  #kiroku-print-sheet .kiroku-print-prose p {
+    margin: 5pt 0;
+    color: #111827;
+  }
+
+  #kiroku-print-sheet .kiroku-print-prose ul {
+    list-style-type: disc;
+    padding-left: 16pt;
+    margin: 5pt 0;
+  }
+
+  #kiroku-print-sheet .kiroku-print-prose ol {
+    list-style-type: decimal;
+    padding-left: 16pt;
+    margin: 5pt 0;
+  }
+
+  #kiroku-print-sheet .kiroku-print-prose li:has(> input[type="checkbox"]) {
+    list-style-type: none;
+    margin-left: -14pt;
+  }
+
+  #kiroku-print-sheet .kiroku-print-prose input[type="checkbox"] {
+    accent-color: #0f172a;
+    margin-right: 6pt;
+  }
+
+  #kiroku-print-sheet .kiroku-print-prose blockquote {
+    border-left: 3px solid #94a3b8;
+    margin: 8pt 0;
+    padding-left: 10pt;
+    color: #334155;
+  }
+
+  #kiroku-print-sheet .kiroku-print-prose a {
+    color: #0369a1;
+    text-decoration: underline;
+  }
+
+  #kiroku-print-sheet .kiroku-print-prose hr {
+    border: 0;
+    border-top: 1px solid #cbd5e1;
+    margin: 10pt 0;
+  }
+
+  #kiroku-print-sheet .kiroku-print-prose table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 8pt 0;
+    font-size: 9.5pt;
+    break-inside: avoid;
+  }
+
+  #kiroku-print-sheet .kiroku-print-prose th,
+  #kiroku-print-sheet .kiroku-print-prose td {
+    border: 1px solid #cbd5e1;
+    padding: 4pt 6pt;
+    text-align: left;
+    color: #111827;
+  }
+
+  #kiroku-print-sheet .kiroku-print-prose th {
+    background: #f1f5f9;
+    font-weight: 600;
+  }
+
+  #kiroku-print-sheet .kiroku-print-prose :not(pre) > code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 9pt;
+    background: #f1f5f9;
+    color: #0f172a;
+    padding: 1pt 3.5pt;
+    border-radius: 3pt;
+    border: 1px solid #e2e8f0;
+  }
+
+  #kiroku-print-sheet .note-code-block {
+    margin: 8pt 0;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 6pt;
+    background: #f8fafc !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  #kiroku-print-sheet .note-code-block > div {
+    background: #f1f5f9 !important;
+    color: #475569 !important;
+    border-bottom: 1px solid #cbd5e1 !important;
+  }
+
+  #kiroku-print-sheet .note-code-block pre,
+  #kiroku-print-sheet .note-code-block pre.hljs {
+    background: #f8fafc !important;
+    color: #1e293b !important;
+    white-space: pre-wrap !important;
+    word-break: break-word !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 8pt !important;
+    font-size: 8.5pt !important;
+    line-height: 1.45 !important;
+  }
+
+  #kiroku-print-sheet .note-code-block pre code,
+  #kiroku-print-sheet .note-code-block pre code span {
+    background: transparent !important;
+    color: #1e293b !important;
+  }
+
+  #kiroku-print-sheet img {
+    display: block;
+    max-width: 100% !important;
+    max-height: none !important;
+    height: auto !important;
+    margin: 8pt 0;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 5pt;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  #kiroku-print-sheet .kiroku-print-empty {
+    color: #64748b;
+    font-style: italic;
+  }
+
+  #kiroku-print-sheet .kiroku-print-attachments {
+    margin-top: 16pt;
+    padding-top: 10pt;
+    border-top: 1px solid #cbd5e1;
+  }
+
+  #kiroku-print-sheet .kiroku-print-attachments-title {
+    margin: 0 0 8pt 0;
+    font-size: 12pt;
+    font-weight: 600;
+    color: #0f172a;
+    break-after: avoid;
+  }
+
+  #kiroku-print-sheet .kiroku-print-attachment {
+    margin: 0 0 10pt 0;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

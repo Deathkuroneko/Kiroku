@@ -12,7 +12,7 @@ use super::bundle_models::{
 };
 use super::bundle_reconcile::apply_bundle_discards_tx;
 use super::incremental::emit_backup_progress;
-use crate::application::{link_service, media_service, tech_service, vault_service};
+use crate::application::{link_service, media_service, note_service, tech_service, vault_service};
 use crate::domain::common::now_iso;
 use crate::infrastructure::paths::{app_data_root, normalize_relative_path};
 use crate::infrastructure::repositories::{search_repo, tombstones_repo};
@@ -202,6 +202,7 @@ pub async fn import_dsbundle_reconciled_in_dir(
     let mut reindex_media = Vec::new();
     let mut reindex_vault = Vec::new();
     let mut reindex_links = Vec::new();
+    let mut reindex_notes = Vec::new();
 
     emit_backup_progress(app, "Importando registros en SQLite...", 40);
     let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
@@ -729,6 +730,133 @@ pub async fn import_dsbundle_reconciled_in_dir(
         }
     }
 
+    // 8. Note topics, subtopics, notes, tags & attachments
+    for topic in &payload.note_topics {
+        let sql = if overwrite {
+            "INSERT INTO note_topics (id, name, color, sort_order, created_at, updated_at, deleted_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL) ON CONFLICT(id) DO UPDATE SET name = excluded.name, color = excluded.color, sort_order = excluded.sort_order, updated_at = excluded.updated_at, deleted_at = NULL"
+        } else {
+            "INSERT OR IGNORE INTO note_topics (id, name, color, sort_order, created_at, updated_at, deleted_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL)"
+        };
+        sqlx::query(sql)
+            .bind(&topic.id)
+            .bind(&topic.name)
+            .bind(&topic.color)
+            .bind(topic.sort_order)
+            .bind(&topic.created_at)
+            .bind(&topic.updated_at)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+    }
+
+    for sub in &payload.note_subtopics {
+        let sql = if overwrite {
+            "INSERT INTO note_subtopics (id, topic_id, name, is_system_default, sort_order, created_at, updated_at, deleted_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, NULL) ON CONFLICT(id) DO UPDATE SET topic_id = excluded.topic_id, name = excluded.name, is_system_default = excluded.is_system_default, sort_order = excluded.sort_order, updated_at = excluded.updated_at, deleted_at = NULL"
+        } else {
+            "INSERT OR IGNORE INTO note_subtopics (id, topic_id, name, is_system_default, sort_order, created_at, updated_at, deleted_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, NULL)"
+        };
+        sqlx::query(sql)
+            .bind(&sub.id)
+            .bind(&sub.topic_id)
+            .bind(&sub.name)
+            .bind(sub.is_system_default)
+            .bind(sub.sort_order)
+            .bind(&sub.created_at)
+            .bind(&sub.updated_at)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+    }
+
+    let mut imported_note_ids = HashSet::new();
+    for note in &payload.notes {
+        if skip_set.contains(&("notes".into(), note.id.clone())) {
+            report.skipped_locally_deleted += 1;
+            continue;
+        }
+        let existed_active = active_row_exists(&mut tx, "notes", &note.id).await?;
+        if existed_active && !overwrite {
+            report.notes_skipped += 1;
+            continue;
+        }
+        sqlx::query(
+            r#"
+            INSERT INTO notes (id, subtopic_id, title, content, is_favorite, created_at, updated_at, deleted_at)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, NULL)
+            ON CONFLICT(id) DO UPDATE SET
+                subtopic_id = excluded.subtopic_id, title = excluded.title, content = excluded.content,
+                is_favorite = excluded.is_favorite, updated_at = excluded.updated_at, deleted_at = NULL
+            "#,
+        )
+        .bind(&note.id)
+        .bind(&note.subtopic_id)
+        .bind(&note.title)
+        .bind(&note.content)
+        .bind(note.is_favorite)
+        .bind(&note.created_at)
+        .bind(&note.updated_at)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
+
+        if let Some(sid) = &note.subtopic_id {
+            sqlx::query("UPDATE note_subtopics SET deleted_at = NULL WHERE id = ?1 AND deleted_at IS NOT NULL")
+                .bind(sid)
+                .execute(&mut *tx)
+                .await
+                .map_err(|e| e.to_string())?;
+            sqlx::query("UPDATE note_topics SET deleted_at = NULL WHERE id = (SELECT topic_id FROM note_subtopics WHERE id = ?1) AND deleted_at IS NOT NULL")
+                .bind(sid)
+                .execute(&mut *tx)
+                .await
+                .map_err(|e| e.to_string())?;
+        }
+
+        sqlx::query("DELETE FROM note_tags WHERE note_id = ?1")
+            .bind(&note.id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+        sqlx::query("DELETE FROM note_attachments WHERE note_id = ?1")
+            .bind(&note.id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+
+        tombstones_repo::clear_tombstone(&mut *tx, "notes", &note.id).await?;
+        imported_note_ids.insert(note.id.clone());
+        reindex_notes.push(note.id.clone());
+        report.notes_imported += 1;
+    }
+
+    for nt in &payload.note_tags {
+        if imported_note_ids.contains(&nt.note_id) {
+            sqlx::query("INSERT OR IGNORE INTO note_tags (note_id, tag_id) VALUES (?1, ?2)")
+                .bind(&nt.note_id)
+                .bind(&nt.tag_id)
+                .execute(&mut *tx)
+                .await
+                .map_err(|e| e.to_string())?;
+        }
+    }
+
+    for na in &payload.note_attachments {
+        if imported_note_ids.contains(&na.note_id) {
+            sqlx::query(
+                "INSERT OR REPLACE INTO note_attachments (id, note_id, file_path, thumb_path, sha256, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            )
+            .bind(&na.id)
+            .bind(&na.note_id)
+            .bind(&na.file_path)
+            .bind(&na.thumb_path)
+            .bind(&na.sha256)
+            .bind(&na.created_at)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+        }
+    }
+
     let discarded_ids = if !discard_items.is_empty() {
         apply_bundle_discards_tx(&mut tx, discard_items, include_vault, &now_iso()).await?
     } else {
@@ -764,6 +892,11 @@ pub async fn import_dsbundle_reconciled_in_dir(
     for id in &reindex_links {
         if let Some(item) = link_service::get_by_id(pool, id).await? {
             link_service::reindex_link(pool, &item).await?;
+        }
+    }
+    for id in &reindex_notes {
+        if let Some(note) = note_service::get_by_id(pool, id).await? {
+            note_service::reindex_note(pool, &note).await?;
         }
     }
 

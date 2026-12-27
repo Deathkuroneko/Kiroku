@@ -14,12 +14,13 @@ export type AppSection =
   | "tech"
   | "media"
   | "links"
+  | "notes"
   | "vault"
   | "overview"
   | "backups"
   | "settings"
   | "search";
-export type DefaultStartView = "tech" | "media" | "links" | "overview";
+export type DefaultStartView = "tech" | "media" | "links" | "notes" | "overview";
 export type ThemeMode = "dark" | "light";
 export type UiScale = 90 | 100 | 110 | 120;
 
@@ -29,7 +30,7 @@ const SETTING_UI_SCALE_KEY = "ui_scale";
 const SETTING_START_VIEW_KEY = "default_start_view";
 
 const VALID_SCALES: UiScale[] = [90, 100, 110, 120];
-const VALID_START_VIEWS: DefaultStartView[] = ["tech", "media", "links", "overview"];
+const VALID_START_VIEWS: DefaultStartView[] = ["tech", "media", "links", "notes", "overview"];
 
 export const useUiStore = defineStore("ui", () => {
   const theme = useStorage<ThemeMode>("kiroku:theme", "dark");

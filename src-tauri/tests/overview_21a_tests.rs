@@ -236,7 +236,7 @@ async fn test_system_overview_metrics_and_strict_vault_privacy() {
         .await
         .unwrap();
     assert!(full.db_bytes > 0);
-    assert_eq!(full.storage_buckets.len(), 3);
+    assert_eq!(full.storage_buckets.len(), 4);
     assert_eq!(full.total_attachments_files, 6);
     assert_eq!(full.total_attachments_bytes, 140 + 250 + 460);
     assert_eq!(full.tech_counts.active, 1);
@@ -260,7 +260,7 @@ async fn test_system_overview_metrics_and_strict_vault_privacy() {
         .await
         .unwrap();
     assert!(hidden.vault_counts.is_none());
-    assert_eq!(hidden.storage_buckets.len(), 2);
+    assert_eq!(hidden.storage_buckets.len(), 3);
     assert!(hidden.storage_buckets.iter().all(|b| b.key != "vault"));
     assert_eq!(hidden.total_attachments_files, 4);
     assert_eq!(hidden.total_attachments_bytes, 140 + 250);

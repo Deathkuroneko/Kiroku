@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted } from "vue";
-import { Code2, Film, Link2, Loader2, Search, ShieldCheck } from "@lucide/vue";
+import { Code2, Film, Link2, Loader2, NotebookPen, Search, ShieldCheck } from "@lucide/vue";
 
 import { useUiStore } from "@/stores/useUiStore";
 import { useSearchStore, type SearchScopeFilter } from "@/stores/useSearchStore";
@@ -22,6 +22,7 @@ const scopeTabs = computed<{ label: string; value: SearchScopeFilter }[]>(() => 
     { label: "Tech", value: "tech" },
     { label: "Media", value: "media" },
     { label: "Recursos", value: "links" },
+    { label: "Notas", value: "notes" },
   ];
   if (ui.vaultVisible) {
     base.push({ label: "Vault", value: "vault" });
@@ -38,6 +39,7 @@ function moduleIcon(module: string) {
   if (module === "tech") return Code2;
   if (module === "media") return Film;
   if (module === "links") return Link2;
+  if (module === "notes") return NotebookPen;
   return ShieldCheck;
 }
 

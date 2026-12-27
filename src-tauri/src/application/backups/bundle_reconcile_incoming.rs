@@ -28,9 +28,9 @@ async fn load_local_deleted_map(
     include_vault: bool,
 ) -> Result<HashMap<(String, String), String>, String> {
     let modules: &[&str] = if include_vault {
-        &["tech", "media", "vault", "links"]
+        &["tech", "media", "vault", "links", "notes"]
     } else {
-        &["tech", "media", "links"]
+        &["tech", "media", "links", "notes"]
     };
 
     let mut deleted_map: HashMap<(String, String), String> = HashMap::new();
@@ -65,6 +65,15 @@ async fn load_local_deleted_map(
             .map_err(|e| format!("Error leyendo papelera Recursos local: {}", e))?;
     for (id, del_at) in links_trash {
         deleted_map.entry(("links".into(), id)).or_insert(del_at);
+    }
+
+    let notes_trash: Vec<(String, String)> =
+        sqlx::query_as("SELECT id, deleted_at FROM notes WHERE deleted_at IS NOT NULL")
+            .fetch_all(pool)
+            .await
+            .map_err(|e| format!("Error leyendo papelera Notas local: {}", e))?;
+    for (id, del_at) in notes_trash {
+        deleted_map.entry(("notes".into(), id)).or_insert(del_at);
     }
 
     if include_vault {
@@ -104,6 +113,7 @@ pub(crate) async fn analyze_incoming_items(
     let active_tech = load_active_ids(pool, "tech_snippets").await?;
     let active_media = load_active_ids(pool, "media_items").await?;
     let active_links = load_active_ids(pool, "links").await?;
+    let active_notes = load_active_ids(pool, "notes").await?;
     let active_vault = if include_vault {
         load_active_ids(pool, "vault_items").await?
     } else {
@@ -152,6 +162,20 @@ pub(crate) async fn analyze_incoming_items(
         .link_folders
         .iter()
         .map(|f| (f.id.as_str(), f.name.as_str()))
+        .collect();
+
+    let note_topics: HashMap<&str, &str> = payload
+        .note_topics
+        .iter()
+        .map(|t| (t.id.as_str(), t.name.as_str()))
+        .collect();
+    let note_subtopics: HashMap<&str, (&str, &str)> = payload
+        .note_subtopics
+        .iter()
+        .map(|s| {
+            let lbl = if s.is_system_default != 0 { "" } else { s.name.as_str() };
+            (s.id.as_str(), (s.topic_id.as_str(), lbl))
+        })
         .collect();
 
     let mut new_items_count = 0_u64;
@@ -256,6 +280,40 @@ pub(crate) async fn analyze_incoming_items(
                 context_label: join_non_empty(&[fname, link.kind.as_str()]),
                 local_deleted_at: local_deleted_at.clone(),
                 bundle_updated_at: non_empty_opt(&link.updated_at),
+            });
+        } else {
+            new_items_count += 1;
+        }
+    }
+
+    for note in &payload.notes {
+        if active_notes.contains(&note.id) {
+            continue;
+        }
+        if let Some(local_deleted_at) = deleted_map.get(&("notes".into(), note.id.clone())) {
+            let context_label = match note
+                .subtopic_id
+                .as_deref()
+                .and_then(|sid| note_subtopics.get(sid))
+            {
+                Some((topic_id, sub_lbl)) => {
+                    let t_lbl = note_topics.get(*topic_id).copied().unwrap_or("");
+                    let joined = join_non_empty(&[t_lbl, *sub_lbl]);
+                    if joined.is_empty() {
+                        "Sin tema".to_string()
+                    } else {
+                        joined
+                    }
+                }
+                None => "Sin tema".to_string(),
+            };
+            incoming_deleted.push(BundleIncomingDeletedItem {
+                module: "notes".into(),
+                entity_id: note.id.clone(),
+                title: note.title.clone(),
+                context_label,
+                local_deleted_at: local_deleted_at.clone(),
+                bundle_updated_at: non_empty_opt(&note.updated_at),
             });
         } else {
             new_items_count += 1;

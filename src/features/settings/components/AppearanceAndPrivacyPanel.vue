@@ -42,6 +42,7 @@ const startViewOptions: { value: DefaultStartView; label: string }[] = [
   { value: "tech", label: "Tech" },
   { value: "media", label: "Media" },
   { value: "links", label: "Recursos" },
+  { value: "notes", label: "Notas" },
   { value: "overview", label: "Resumen" },
 ];
 

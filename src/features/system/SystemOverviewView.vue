@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   Link2,
   Loader2,
+  NotebookPen,
   RefreshCw,
   ShieldCheck,
   Tags,
@@ -113,8 +114,8 @@ onMounted(() => {
       <!-- Top Metric Cards -->
       <div
         :class="[
-          'grid grid-cols-1 gap-3 sm:grid-cols-2',
-          ui.vaultVisible && overview.vault_counts ? 'lg:grid-cols-5' : 'lg:grid-cols-4',
+          'grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3',
+          ui.vaultVisible && overview.vault_counts ? 'xl:grid-cols-6' : 'xl:grid-cols-5',
         ]"
       >
         <button
@@ -165,6 +166,23 @@ onMounted(() => {
           </p>
           <p class="text-[11px] text-surface-500 dark:text-surface-400">
             activos · {{ overview.links_counts.trash }} en papelera
+          </p>
+        </button>
+
+        <button
+          type="button"
+          class="flex cursor-pointer flex-col gap-1 rounded-xl border border-surface-200 bg-surface-0 p-4 text-left transition-colors hover:border-cyan-500/50 dark:border-surface-800 dark:bg-surface-900"
+          @click="ui.setActiveSection('notes')"
+        >
+          <span class="flex items-center gap-1.5 text-xs font-medium text-cyan-600 dark:text-cyan-400">
+            <NotebookPen class="h-4 w-4" />
+            Notas
+          </span>
+          <p class="text-2xl font-bold text-surface-900 dark:text-surface-100">
+            {{ overview.notes_counts.active }}
+          </p>
+          <p class="text-[11px] text-surface-500 dark:text-surface-400">
+            activas · {{ overview.notes_counts.trash }} en papelera
           </p>
         </button>
 

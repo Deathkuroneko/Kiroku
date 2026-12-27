@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Clock, Code2, Film, Link2, ShieldCheck } from "@lucide/vue";
+import { Clock, Code2, Film, Link2, NotebookPen, ShieldCheck } from "@lucide/vue";
 
 import type { RecentActivityItemDto } from "@/types/system";
 import { useAssetUrl } from "@/shared/composables/useAssetUrl";
@@ -20,6 +20,7 @@ function moduleIcon(mod: string) {
   if (mod === "tech") return Code2;
   if (mod === "media") return Film;
   if (mod === "links") return Link2;
+  if (mod === "notes") return NotebookPen;
   return ShieldCheck;
 }
 </script>

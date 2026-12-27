@@ -3,6 +3,8 @@ pub mod backups;
 pub mod importer_v1;
 pub mod link_service;
 pub mod media_service;
+pub mod note_export;
+pub mod note_service;
 pub mod privacy_service;
 pub mod reset_service;
 pub mod system_overview_service;

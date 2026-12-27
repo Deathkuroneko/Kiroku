@@ -341,20 +341,20 @@ pub async fn process_image_file(
     .await
 }
 
-/// Processes raw image bytes in memory (clipboard paste / drag & drop) into `<app_data_dir>`.
-pub async fn process_image_bytes(
-    app: AppHandle,
+/// Processes raw image bytes directly into an explicit `data_dir` (used by notes service and tests).
+pub async fn process_image_bytes_into_dir(
+    app: Option<AppHandle>,
+    data_dir: PathBuf,
     bytes: Vec<u8>,
     category: AttachmentCategory,
     job_id: Option<String>,
 ) -> Result<ProcessedImageDto, String> {
-    let data_dir = app_data_root(&app)?;
     let job_id = job_id.unwrap_or_else(default_job_id);
-    emit_progress(Some(&app), &job_id, category, "Recibiendo imagen en memoria...", 5);
+    emit_progress(app.as_ref(), &job_id, category, "Recibiendo imagen en memoria...", 5);
 
     tauri::async_runtime::spawn_blocking(move || {
         process_bytes_into_dir_blocking(
-            Some(&app),
+            app.as_ref(),
             &data_dir,
             bytes,
             None,
@@ -365,4 +365,15 @@ pub async fn process_image_bytes(
     })
     .await
     .map_err(|e| format!("Error en hilo de procesamiento de imagen: {}", e))?
+}
+
+/// Processes raw image bytes in memory (clipboard paste / drag & drop) into `<app_data_dir>`.
+pub async fn process_image_bytes(
+    app: AppHandle,
+    bytes: Vec<u8>,
+    category: AttachmentCategory,
+    job_id: Option<String>,
+) -> Result<ProcessedImageDto, String> {
+    let data_dir = app_data_root(&app)?;
+    process_image_bytes_into_dir(Some(app), data_dir, bytes, category, job_id).await
 }

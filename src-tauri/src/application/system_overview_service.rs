@@ -204,6 +204,44 @@ async fn load_recent_items(
         });
     }
 
+    let note_rows: Vec<(String, String, Option<String>, Option<String>, String, Option<String>)> =
+        sqlx::query_as(
+            r#"
+            SELECT n.id, n.title, t.name,
+                   CASE WHEN s.is_system_default = 1 THEN NULL ELSE s.name END,
+                   n.updated_at,
+                   (SELECT na.thumb_path FROM note_attachments na WHERE na.note_id = n.id ORDER BY na.created_at ASC LIMIT 1)
+            FROM notes n
+            LEFT JOIN note_subtopics s ON s.id = n.subtopic_id
+            LEFT JOIN note_topics t ON t.id = s.topic_id
+            WHERE n.deleted_at IS NULL
+            ORDER BY n.updated_at DESC
+            LIMIT 8
+            "#,
+        )
+        .fetch_all(pool)
+        .await
+        .map_err(|e| format!("Error consultando actividad reciente Notas: {}", e))?;
+
+    for (id, title, topic_name, sub_name, updated_at, thumb_path) in note_rows {
+        let context_label = match (
+            topic_name.as_deref().map(str::trim).filter(|s| !s.is_empty()),
+            sub_name.as_deref().map(str::trim).filter(|s| !s.is_empty()),
+        ) {
+            (Some(t), Some(s)) => format!("{} › {}", t, s),
+            (Some(t), None) => t.to_string(),
+            _ => "Sin tema".to_string(),
+        };
+        items.push(RecentActivityItemDto {
+            module: "notes".into(),
+            entity_id: id,
+            title,
+            context_label,
+            updated_at,
+            thumb_path,
+        });
+    }
+
     items.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
     items.truncate(8);
     Ok(items)
@@ -297,7 +335,7 @@ pub async fn get_system_overview(
 ) -> Result<SystemOverviewDto, String> {
     let db_bytes = measure_db_bytes(data_dir);
 
-    let mut storage_buckets = Vec::with_capacity(3);
+    let mut storage_buckets = Vec::with_capacity(4);
     let mut total_attachments_bytes = 0_u64;
     let mut total_attachments_files = 0_u64;
 
@@ -305,12 +343,14 @@ pub async fn get_system_overview(
         vec![
             (AttachmentCategory::Tech, "Tech"),
             (AttachmentCategory::Media, "Media"),
+            (AttachmentCategory::Notes, "Notas"),
             (AttachmentCategory::Vault, "Vault"),
         ]
     } else {
         vec![
             (AttachmentCategory::Tech, "Tech"),
             (AttachmentCategory::Media, "Media"),
+            (AttachmentCategory::Notes, "Notas"),
         ]
     };
 
@@ -329,6 +369,7 @@ pub async fn get_system_overview(
     let tech_counts = count_active_and_trash(pool, "tech_snippets").await?;
     let media_counts = count_active_and_trash(pool, "media_items").await?;
     let links_counts = count_active_and_trash(pool, "links").await?;
+    let notes_counts = count_active_and_trash(pool, "notes").await?;
     let vault_counts = if include_vault {
         Some(count_active_and_trash(pool, "vault_items").await?)
     } else {
@@ -357,6 +398,7 @@ pub async fn get_system_overview(
         tech_counts,
         media_counts,
         links_counts,
+        notes_counts,
         vault_counts,
         total_tags,
         total_storage_roots,

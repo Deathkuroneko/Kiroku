@@ -9,6 +9,7 @@ import {
   Film,
   Link2,
   Loader2,
+  NotebookPen,
   Search,
   ShieldCheck,
   X,
@@ -48,6 +49,7 @@ const scopeOptions = computed<{ label: string; value: SearchScopeFilter }[]>(() 
     { label: "Tech", value: "tech" },
     { label: "Media", value: "media" },
     { label: "Recursos", value: "links" },
+    { label: "Notas", value: "notes" },
   ];
   if (ui.vaultVisible) {
     base.push({ label: "Vault", value: "vault" });
@@ -128,6 +130,7 @@ function moduleIcon(module: string) {
   if (module === "tech") return Code2;
   if (module === "media") return Film;
   if (module === "links") return Link2;
+  if (module === "notes") return NotebookPen;
   return ShieldCheck;
 }
 </script>

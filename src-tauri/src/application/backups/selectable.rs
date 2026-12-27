@@ -186,10 +186,63 @@ pub async fn list_selectable_items(
         })
         .collect();
 
+    let note_tag_pairs: Vec<(String, String)> = sqlx::query_as(
+        r#"
+        SELECT nt.note_id, t.name_es
+        FROM note_tags nt
+        INNER JOIN tags t ON t.id = nt.tag_id AND t.deleted_at IS NULL
+        ORDER BY t.name_es COLLATE NOCASE ASC
+        "#,
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(|e| e.to_string())?;
+    let mut note_tags: HashMap<String, Vec<String>> = HashMap::new();
+    for (note_id, name) in note_tag_pairs {
+        note_tags.entry(note_id).or_default().push(name);
+    }
+
+    let note_rows: Vec<(String, String, Option<String>, Option<String>)> = sqlx::query_as(
+        r#"
+        SELECT n.id, n.title, t.name,
+               CASE WHEN s.is_system_default = 1 THEN NULL ELSE s.name END
+        FROM notes n
+        LEFT JOIN note_subtopics s ON s.id = n.subtopic_id
+        LEFT JOIN note_topics t ON t.id = s.topic_id
+        WHERE n.deleted_at IS NULL
+        ORDER BY n.title COLLATE NOCASE ASC
+        "#,
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(|e| format!("Error listando notas seleccionables: {}", e))?;
+
+    let notes = note_rows
+        .into_iter()
+        .map(|(id, title, topic_name, sub_name)| {
+            let context_path = match (
+                topic_name.as_deref().map(str::trim).filter(|s| !s.is_empty()),
+                sub_name.as_deref().map(str::trim).filter(|s| !s.is_empty()),
+            ) {
+                (Some(t), Some(s)) => format!("{} › {}", t, s),
+                (Some(t), None) => t.to_string(),
+                _ => "Sin tema".to_string(),
+            };
+            let tags = note_tags.remove(&id).unwrap_or_default();
+            SelectableItemSummary {
+                id,
+                title,
+                context_path,
+                tags,
+            }
+        })
+        .collect();
+
     Ok(SelectableItemsResponse {
         tech,
         media,
         vault,
         links,
+        notes,
     })
 }
