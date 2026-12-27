@@ -178,6 +178,32 @@ async fn load_recent_items(
         }
     }
 
+    let link_rows: Vec<(String, String, Option<String>, String, String)> = sqlx::query_as(
+        r#"
+        SELECT l.id, l.title, f.name, l.kind, l.updated_at
+        FROM links l
+        LEFT JOIN link_folders f ON f.id = l.folder_id
+        WHERE l.deleted_at IS NULL
+        ORDER BY l.updated_at DESC
+        LIMIT 8
+        "#,
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(|e| format!("Error consultando actividad reciente Recursos: {}", e))?;
+
+    for (id, title, folder_name, kind, updated_at) in link_rows {
+        let fname = folder_name.as_deref().unwrap_or("");
+        items.push(RecentActivityItemDto {
+            module: "links".into(),
+            entity_id: id,
+            title,
+            context_label: join_non_empty(&[fname, &kind]),
+            updated_at,
+            thumb_path: None,
+        });
+    }
+
     items.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
     items.truncate(8);
     Ok(items)
@@ -302,6 +328,7 @@ pub async fn get_system_overview(
 
     let tech_counts = count_active_and_trash(pool, "tech_snippets").await?;
     let media_counts = count_active_and_trash(pool, "media_items").await?;
+    let links_counts = count_active_and_trash(pool, "links").await?;
     let vault_counts = if include_vault {
         Some(count_active_and_trash(pool, "vault_items").await?)
     } else {
@@ -329,6 +356,7 @@ pub async fn get_system_overview(
         storage_buckets,
         tech_counts,
         media_counts,
+        links_counts,
         vault_counts,
         total_tags,
         total_storage_roots,

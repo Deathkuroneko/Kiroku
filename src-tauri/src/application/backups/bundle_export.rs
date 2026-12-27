@@ -310,6 +310,77 @@ async fn load_vault_slice(
     Ok(())
 }
 
+async fn load_links_slice(
+    pool: &SqlitePool,
+    req: &BundleExportRequest,
+    payload: &mut BundlePayload,
+) -> Result<(), String> {
+    let include_all = matches!(req.scope, BundleScope::All | BundleScope::Links);
+    let custom_ids: HashSet<String> = if req.scope == BundleScope::Custom {
+        req.link_ids
+            .iter()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect()
+    } else {
+        HashSet::new()
+    };
+
+    if !include_all && custom_ids.is_empty() {
+        return Ok(());
+    }
+
+    payload.links = if include_all {
+        sqlx::query_as(
+            "SELECT id, folder_id, title, url, url_normalized, notes, kind, is_favorite, created_at, updated_at FROM links WHERE deleted_at IS NULL",
+        )
+        .fetch_all(pool)
+        .await
+        .map_err(|e| format!("Error exportando links: {}", e))?
+    } else {
+        fetch_by_ids(
+            pool,
+            "SELECT id, folder_id, title, url, url_normalized, notes, kind, is_favorite, created_at, updated_at FROM links WHERE deleted_at IS NULL AND id IN",
+            &custom_ids,
+            "",
+        )
+        .await?
+    };
+
+    let link_ids: HashSet<String> = payload.links.iter().map(|l| l.id.clone()).collect();
+    payload.link_tags = fetch_by_ids(
+        pool,
+        "SELECT link_id, tag_id FROM link_tags WHERE link_id IN",
+        &link_ids,
+        "",
+    )
+    .await?;
+
+    if include_all {
+        payload.link_folders = sqlx::query_as(
+            "SELECT id, name, color, sort_order, created_at, updated_at FROM link_folders",
+        )
+        .fetch_all(pool)
+        .await
+        .map_err(|e| format!("Error exportando link_folders: {}", e))?;
+    } else {
+        let folder_ids: HashSet<String> = payload
+            .links
+            .iter()
+            .filter_map(|l| l.folder_id.clone())
+            .collect();
+        payload.link_folders = fetch_by_ids(
+            pool,
+            "SELECT id, name, color, sort_order, created_at, updated_at FROM link_folders WHERE id IN",
+            &folder_ids,
+            "",
+        )
+        .await?;
+    }
+
+    Ok(())
+}
+
 async fn load_dependencies(
     pool: &SqlitePool,
     req: &BundleExportRequest,
@@ -329,6 +400,9 @@ async fn load_dependencies(
         }
         for vt in &payload.vault_item_tags {
             tag_ids.insert(vt.tag_id.clone());
+        }
+        for lt in &payload.link_tags {
+            tag_ids.insert(lt.tag_id.clone());
         }
         payload.tags = fetch_by_ids(
             pool,
@@ -404,12 +478,14 @@ async fn load_tombstones(
         BundleScope::All => {
             modules.push("tech");
             modules.push("media");
+            modules.push("links");
             if req.include_vault {
                 modules.push("vault");
             }
         }
         BundleScope::Tech => modules.push("tech"),
         BundleScope::Media => modules.push("media"),
+        BundleScope::Links => modules.push("links"),
         BundleScope::Vault => {
             if req.include_vault {
                 modules.push("vault");
@@ -431,6 +507,9 @@ async fn load_tombstones(
     for v in &payload.vault_items {
         active_keys.insert(("vault".into(), v.id.clone()));
     }
+    for l in &payload.links {
+        active_keys.insert(("links".into(), l.id.clone()));
+    }
 
     let mut merged: HashMap<(String, String), String> = HashMap::new();
     let stored = tombstones_repo::list_tombstones_for_modules(pool, &modules).await?;
@@ -448,6 +527,7 @@ async fn load_tombstones(
             "tech" => "SELECT id, deleted_at FROM tech_snippets WHERE deleted_at IS NOT NULL",
             "media" => "SELECT id, deleted_at FROM media_items WHERE deleted_at IS NOT NULL",
             "vault" => "SELECT id, deleted_at FROM vault_items WHERE deleted_at IS NOT NULL",
+            "links" => "SELECT id, deleted_at FROM links WHERE deleted_at IS NOT NULL",
             _ => continue,
         };
         let rows: Vec<(String, String)> = sqlx::query_as(sql)
@@ -501,13 +581,14 @@ pub async fn export_dsbundle_in_dir(
     load_tech_slice(pool, req, &mut payload).await?;
     load_media_slice(pool, req, &mut payload).await?;
     load_vault_slice(pool, req, &mut payload).await?;
+    load_links_slice(pool, req, &mut payload).await?;
     load_dependencies(pool, req, &mut payload).await?;
     load_tombstones(pool, req, &mut payload).await?;
 
     let includes_vault = match req.scope {
         BundleScope::All | BundleScope::Vault => req.include_vault,
         BundleScope::Custom => req.include_vault && !payload.vault_items.is_empty(),
-        BundleScope::Tech | BundleScope::Media => false,
+        BundleScope::Tech | BundleScope::Media | BundleScope::Links => false,
     };
 
     let manifest = BundleManifest {
@@ -526,6 +607,8 @@ pub async fn export_dsbundle_in_dir(
             media_collections: payload.media_collections.len() as u64,
             media_items: payload.media_items.len() as u64,
             vault_items: payload.vault_items.len() as u64,
+            link_folders: payload.link_folders.len() as u64,
+            links: payload.links.len() as u64,
             tags: payload.tags.len() as u64,
             storage_roots: payload.storage_roots.len() as u64,
             attachments: payload.attachments.len() as u64,

@@ -60,6 +60,7 @@ pub enum BundleScope {
     Tech,
     Media,
     Vault,
+    Links,
     Custom,
 }
 
@@ -83,6 +84,8 @@ pub struct BundleExportRequest {
     pub media_item_ids: Vec<String>,
     #[serde(default)]
     pub vault_item_ids: Vec<String>,
+    #[serde(default)]
+    pub link_ids: Vec<String>,
     pub output_path: String,
 }
 
@@ -100,6 +103,10 @@ pub struct BundleCounts {
     pub media_collections: u64,
     pub media_items: u64,
     pub vault_items: u64,
+    #[serde(default)]
+    pub link_folders: u64,
+    #[serde(default)]
+    pub links: u64,
     pub tags: u64,
     pub storage_roots: u64,
     pub attachments: u64,
@@ -132,6 +139,10 @@ pub struct BundleImportReport {
     pub media_skipped: u64,
     pub vault_imported: u64,
     pub vault_skipped: u64,
+    #[serde(default)]
+    pub links_imported: u64,
+    #[serde(default)]
+    pub links_skipped: u64,
     pub tags_imported: u64,
     pub roots_imported: u64,
     pub attachments_restored: u64,
@@ -200,6 +211,8 @@ pub struct SelectableItemsResponse {
     pub tech: Vec<SelectableItemSummary>,
     pub media: Vec<SelectableItemSummary>,
     pub vault: Vec<SelectableItemSummary>,
+    #[serde(default)]
+    pub links: Vec<SelectableItemSummary>,
 }
 
 // ==========================================
@@ -392,6 +405,36 @@ pub struct BundleVaultItemTagRow {
     pub tag_id: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct BundleLinkFolderRow {
+    pub id: String,
+    pub name: String,
+    pub color: Option<String>,
+    pub sort_order: i64,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct BundleLinkRow {
+    pub id: String,
+    pub folder_id: Option<String>,
+    pub title: String,
+    pub url: String,
+    pub url_normalized: String,
+    pub notes: String,
+    pub kind: String,
+    pub is_favorite: i64,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct BundleLinkTagRow {
+    pub link_id: String,
+    pub tag_id: String,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct BundlePayload {
     #[serde(default)]
@@ -424,6 +467,12 @@ pub struct BundlePayload {
     pub vault_items: Vec<BundleVaultItemRow>,
     #[serde(default)]
     pub vault_item_tags: Vec<BundleVaultItemTagRow>,
+    #[serde(default)]
+    pub link_folders: Vec<BundleLinkFolderRow>,
+    #[serde(default)]
+    pub links: Vec<BundleLinkRow>,
+    #[serde(default)]
+    pub link_tags: Vec<BundleLinkTagRow>,
     #[serde(default)]
     pub tombstones: Vec<BundleTombstone>,
 }

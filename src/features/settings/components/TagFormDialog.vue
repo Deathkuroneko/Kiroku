@@ -17,6 +17,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   "update:visible": [value: boolean];
+  saved: [tag: Tag];
 }>();
 
 const core = useCoreStore();
@@ -74,13 +75,14 @@ async function handleSubmit() {
       name_romaji: normalizeOpt(form.name_romaji),
       aliases_text: normalizeOpt(form.aliases_text),
     };
-    await core.saveTag(payload, props.editingTag?.id);
+    const savedTag = await core.saveTag(payload, props.editingTag?.id);
     toast.add({
       severity: "success",
       summary: isEditing.value ? "Tag actualizado" : "Tag creado",
       detail: payload.name_es,
       life: 2500,
     });
+    emit("saved", savedTag);
     emit("update:visible", false);
   } catch (err) {
     toast.add({

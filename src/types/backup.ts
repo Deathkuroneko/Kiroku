@@ -24,7 +24,7 @@ export interface RestoreStageReport {
   attachments_restored: number;
 }
 
-export type BundleScope = "all" | "tech" | "media" | "vault" | "custom";
+export type BundleScope = "all" | "tech" | "media" | "vault" | "links" | "custom";
 export type BundleImportStrategy = "skip" | "overwrite";
 
 export interface BundleExportRequest {
@@ -34,6 +34,7 @@ export interface BundleExportRequest {
   tech_snippet_ids: string[];
   media_item_ids: string[];
   vault_item_ids: string[];
+  link_ids?: string[];
   output_path: string;
 }
 
@@ -46,6 +47,8 @@ export interface BundleCounts {
   media_collections: number;
   media_items: number;
   vault_items: number;
+  link_folders?: number;
+  links?: number;
   tags: number;
   storage_roots: number;
   attachments: number;
@@ -75,6 +78,8 @@ export interface BundleImportReport {
   media_skipped: number;
   vault_imported: number;
   vault_skipped: number;
+  links_imported?: number;
+  links_skipped?: number;
   tags_imported: number;
   roots_imported: number;
   attachments_restored: number;
@@ -85,7 +90,7 @@ export interface BundleImportReport {
 export type BundleMissingStatus = "deleted_in_source" | "local_only";
 
 export interface BundleMissingLocalItem {
-  module: "tech" | "media" | "vault";
+  module: "tech" | "media" | "vault" | "links";
   entity_id: string;
   title: string;
   context_label: string;
@@ -95,7 +100,7 @@ export interface BundleMissingLocalItem {
 }
 
 export interface BundleIncomingDeletedItem {
-  module: "tech" | "media" | "vault";
+  module: "tech" | "media" | "vault" | "links";
   entity_id: string;
   title: string;
   context_label: string;
@@ -115,7 +120,7 @@ export interface BundleImportPreview {
 }
 
 export interface BundleDiscardRef {
-  module: "tech" | "media" | "vault";
+  module: "tech" | "media" | "vault" | "links";
   entity_id: string;
 }
 
@@ -130,4 +135,5 @@ export interface SelectableItemsResponse {
   tech: SelectableItemSummary[];
   media: SelectableItemSummary[];
   vault: SelectableItemSummary[];
+  links?: SelectableItemSummary[];
 }

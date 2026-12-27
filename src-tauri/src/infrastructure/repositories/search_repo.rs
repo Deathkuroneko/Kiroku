@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use sqlx::{QueryBuilder, Sqlite, SqliteConnection, SqlitePool};
 
 use crate::domain::common::{PageRequest, PageResponse};
@@ -6,7 +8,7 @@ use crate::domain::search::{
 };
 use crate::infrastructure::db::text_normalizer::normalize_for_search;
 
-const VALID_MODULES: [&str; 3] = ["tech", "media", "vault"];
+const VALID_MODULES: [&str; 4] = ["tech", "media", "vault", "links"];
 
 fn validate_module_filter(module_filter: Option<&str>) -> Result<Option<String>, String> {
     match module_filter.map(str::trim).filter(|s| !s.is_empty()) {
@@ -17,12 +19,62 @@ fn validate_module_filter(module_filter: Option<&str>) -> Result<Option<String>,
                 Ok(Some(lower))
             } else {
                 Err(format!(
-                    "Filtro de módulo inválido '{}'. Permitidos: tech, media, vault.",
+                    "Filtro de módulo inválido '{}'. Permitidos: tech, media, vault, links.",
                     m
                 ))
             }
         }
     }
+}
+
+async fn enrich_links_context_labels(
+    pool: &SqlitePool,
+    hits: &mut [SearchHit],
+) -> Result<(), String> {
+    let link_ids: Vec<&str> = hits
+        .iter()
+        .filter(|h| h.module == "links")
+        .map(|h| h.entity_id.as_str())
+        .collect();
+    if link_ids.is_empty() {
+        return Ok(());
+    }
+
+    let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new(
+        r#"
+        SELECT l.id, f.name, l.kind
+        FROM links l
+        LEFT JOIN link_folders f ON f.id = l.folder_id
+        WHERE l.id IN (
+        "#,
+    );
+    let mut sep = qb.separated(", ");
+    for id in &link_ids {
+        sep.push_bind(*id);
+    }
+    sep.push_unseparated(")");
+
+    let rows: Vec<(String, Option<String>, String)> = qb
+        .build_query_as()
+        .fetch_all(pool)
+        .await
+        .map_err(|e| format!("Error resolviendo contexto de recursos en búsqueda: {}", e))?;
+
+    let mut labels: HashMap<String, String> = HashMap::new();
+    for (id, folder_name, kind) in rows {
+        let label = match folder_name.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            Some(fname) => format!("{} › {}", fname, kind),
+            None => kind,
+        };
+        labels.insert(id, label);
+    }
+
+    for hit in hits.iter_mut() {
+        if hit.module == "links" {
+            hit.context_label = labels.get(&hit.entity_id).cloned();
+        }
+    }
+    Ok(())
 }
 
 fn escape_fts5_term(term: &str) -> String {
@@ -185,10 +237,13 @@ pub async fn quick_search_top5(
         qb.push(" ORDER BY title_display COLLATE NOCASE ASC LIMIT 5");
     }
 
-    qb.build_query_as::<SearchHit>()
+    let mut hits = qb
+        .build_query_as::<SearchHit>()
         .fetch_all(pool)
         .await
-        .map_err(|e| format!("Error ejecutando búsqueda rápida: {}", e))
+        .map_err(|e| format!("Error ejecutando búsqueda rápida: {}", e))?;
+    enrich_links_context_labels(pool, &mut hits).await?;
+    Ok(hits)
 }
 
 pub async fn search_paginated(
@@ -252,11 +307,12 @@ pub async fn search_paginated(
     data_qb.push(" OFFSET ");
     data_qb.push_bind(offset as i64);
 
-    let items = data_qb
+    let mut items = data_qb
         .build_query_as::<SearchHit>()
         .fetch_all(pool)
         .await
         .map_err(|e| format!("Error obteniendo página de búsqueda: {}", e))?;
+    enrich_links_context_labels(pool, &mut items).await?;
 
     Ok(PageResponse::new(items, total, page, page_size))
 }

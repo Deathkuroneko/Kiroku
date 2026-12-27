@@ -1,4 +1,5 @@
 pub mod attachments_repo;
+pub mod links_repo;
 pub mod media_repo;
 pub mod search_repo;
 pub mod settings_repo;

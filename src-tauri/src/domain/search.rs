@@ -9,6 +9,9 @@ pub struct SearchHit {
     pub title_display: String,
     pub thumb_path: String,
     pub tags_preview: String,
+    #[serde(default)]
+    #[sqlx(default)]
+    pub context_label: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

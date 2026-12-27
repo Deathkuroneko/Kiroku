@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted } from "vue";
-import { Code2, Film, Loader2, Search, ShieldCheck } from "@lucide/vue";
+import { Code2, Film, Link2, Loader2, Search, ShieldCheck } from "@lucide/vue";
 
 import { useUiStore } from "@/stores/useUiStore";
 import { useSearchStore, type SearchScopeFilter } from "@/stores/useSearchStore";
@@ -21,6 +21,7 @@ const scopeTabs = computed<{ label: string; value: SearchScopeFilter }[]>(() => 
     { label: "Todos", value: "all" },
     { label: "Tech", value: "tech" },
     { label: "Media", value: "media" },
+    { label: "Recursos", value: "links" },
   ];
   if (ui.vaultVisible) {
     base.push({ label: "Vault", value: "vault" });
@@ -36,6 +37,7 @@ function selectScope(scope: SearchScopeFilter) {
 function moduleIcon(module: string) {
   if (module === "tech") return Code2;
   if (module === "media") return Film;
+  if (module === "links") return Link2;
   return ShieldCheck;
 }
 
@@ -143,6 +145,13 @@ onMounted(() => {
               {{ getModuleBadgeMeta(hit.module).label }}
             </span>
           </div>
+
+          <p
+            v-if="hit.context_label"
+            class="mt-0.5 truncate text-xs text-surface-500 dark:text-surface-400"
+          >
+            {{ hit.context_label }}
+          </p>
 
           <div
             v-if="parseTagsPreview(hit.tags_preview).length > 0"

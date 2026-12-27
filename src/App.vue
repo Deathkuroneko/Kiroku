@@ -7,6 +7,9 @@ import TechView from "@/features/tech/TechView.vue";
 import MediaView from "@/features/media/MediaView.vue";
 import VaultView from "@/features/vault/VaultView.vue";
 
+const LinksView = defineAsyncComponent(
+  () => import("@/features/links/LinksView.vue"),
+);
 const SystemOverviewView = defineAsyncComponent(
   () => import("@/features/system/SystemOverviewView.vue"),
 );
@@ -22,6 +25,7 @@ const ui = useUiStore();
 const viewMap: Record<AppSection, Component> = {
   tech: TechView,
   media: MediaView,
+  links: LinksView,
   vault: VaultView,
   overview: SystemOverviewView,
   backups: BackupsView,

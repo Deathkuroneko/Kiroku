@@ -12,6 +12,7 @@ import {
   Film,
   HardDrive,
   LayoutDashboard,
+  Link2,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
@@ -43,6 +44,7 @@ const { ensureBaseDir } = useAssetUrl();
 const allNavItems: NavItem[] = [
   { id: "tech", label: "Tech", icon: Code2, group: "primary" },
   { id: "media", label: "Media", icon: Film, group: "primary" },
+  { id: "links", label: "Recursos", icon: Link2, group: "primary" },
   { id: "vault", label: "Vault", icon: ShieldCheck, group: "primary", privateOnly: true },
   { id: "overview", label: "Resumen", icon: LayoutDashboard, group: "system" },
   { id: "backups", label: "Respaldos", icon: Archive, group: "system" },

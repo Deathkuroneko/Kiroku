@@ -4,7 +4,9 @@ use serde_json::Value;
 use tauri::{AppHandle, State};
 
 use crate::application::importer_v1::{self, ImportV1Summary};
-use crate::application::{media_service, privacy_service, reset_service, vault_service};
+use crate::application::{
+    link_service, media_service, privacy_service, reset_service, vault_service,
+};
 use crate::domain::core::{StorageRoot, StorageRootInput, Tag, TagInput};
 use crate::infrastructure::db::DbState;
 use crate::infrastructure::repositories::{settings_repo, storage_roots_repo, tags_repo};
@@ -55,6 +57,7 @@ pub async fn update_tag(
     let updated = tags_repo::update(&db.pool, &id, &input).await?;
     let _ = vault_service::reindex_vault_items_for_tag(&db.pool, &id).await;
     let _ = media_service::reindex_media_items_for_tag(&db.pool, &id).await;
+    let _ = link_service::reindex_links_for_tag(&db.pool, &id).await;
     Ok(updated)
 }
 
@@ -64,6 +67,7 @@ pub async fn delete_tag(db: State<'_, DbState>, id: String) -> Result<bool, Stri
     if removed {
         let _ = vault_service::reindex_vault_items_for_tag(&db.pool, &id).await;
         let _ = media_service::reindex_media_items_for_tag(&db.pool, &id).await;
+        let _ = link_service::reindex_links_for_tag(&db.pool, &id).await;
     }
     Ok(removed)
 }

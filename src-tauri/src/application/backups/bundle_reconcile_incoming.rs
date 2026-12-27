@@ -28,9 +28,9 @@ async fn load_local_deleted_map(
     include_vault: bool,
 ) -> Result<HashMap<(String, String), String>, String> {
     let modules: &[&str] = if include_vault {
-        &["tech", "media", "vault"]
+        &["tech", "media", "vault", "links"]
     } else {
-        &["tech", "media"]
+        &["tech", "media", "links"]
     };
 
     let mut deleted_map: HashMap<(String, String), String> = HashMap::new();
@@ -56,6 +56,15 @@ async fn load_local_deleted_map(
     .map_err(|e| format!("Error leyendo papelera Media local: {}", e))?;
     for (id, del_at) in media_trash {
         deleted_map.entry(("media".into(), id)).or_insert(del_at);
+    }
+
+    let links_trash: Vec<(String, String)> =
+        sqlx::query_as("SELECT id, deleted_at FROM links WHERE deleted_at IS NOT NULL")
+            .fetch_all(pool)
+            .await
+            .map_err(|e| format!("Error leyendo papelera Recursos local: {}", e))?;
+    for (id, del_at) in links_trash {
+        deleted_map.entry(("links".into(), id)).or_insert(del_at);
     }
 
     if include_vault {
@@ -94,6 +103,7 @@ pub(crate) async fn analyze_incoming_items(
     let deleted_map = load_local_deleted_map(pool, include_vault).await?;
     let active_tech = load_active_ids(pool, "tech_snippets").await?;
     let active_media = load_active_ids(pool, "media_items").await?;
+    let active_links = load_active_ids(pool, "links").await?;
     let active_vault = if include_vault {
         load_active_ids(pool, "vault_items").await?
     } else {
@@ -136,6 +146,12 @@ pub(crate) async fn analyze_incoming_items(
             let label = if c.is_system_default != 0 { "" } else { c.name.as_str() };
             (c.id.as_str(), (c.title_id.as_str(), label))
         })
+        .collect();
+
+    let link_folders: HashMap<&str, &str> = payload
+        .link_folders
+        .iter()
+        .map(|f| (f.id.as_str(), f.name.as_str()))
         .collect();
 
     let mut new_items_count = 0_u64;
@@ -220,6 +236,29 @@ pub(crate) async fn analyze_incoming_items(
             } else {
                 new_items_count += 1;
             }
+        }
+    }
+
+    for link in &payload.links {
+        if active_links.contains(&link.id) {
+            continue;
+        }
+        if let Some(local_deleted_at) = deleted_map.get(&("links".into(), link.id.clone())) {
+            let fname = link
+                .folder_id
+                .as_deref()
+                .and_then(|fid| link_folders.get(fid).copied())
+                .unwrap_or("");
+            incoming_deleted.push(BundleIncomingDeletedItem {
+                module: "links".into(),
+                entity_id: link.id.clone(),
+                title: link.title.clone(),
+                context_label: join_non_empty(&[fname, link.kind.as_str()]),
+                local_deleted_at: local_deleted_at.clone(),
+                bundle_updated_at: non_empty_opt(&link.updated_at),
+            });
+        } else {
+            new_items_count += 1;
         }
     }
 

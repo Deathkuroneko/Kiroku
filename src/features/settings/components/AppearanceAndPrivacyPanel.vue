@@ -41,6 +41,7 @@ const scaleOptions: { value: UiScale; label: string }[] = [
 const startViewOptions: { value: DefaultStartView; label: string }[] = [
   { value: "tech", label: "Tech" },
   { value: "media", label: "Media" },
+  { value: "links", label: "Recursos" },
   { value: "overview", label: "Resumen" },
 ];
 

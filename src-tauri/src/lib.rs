@@ -6,8 +6,8 @@ pub mod infrastructure;
 use tauri::Manager;
 
 use commands::{
-    backup_commands, core_commands, media_commands, media_module_commands, search_commands,
-    system_commands, tech_commands, vault_commands,
+    backup_commands, core_commands, link_commands, media_commands, media_module_commands,
+    search_commands, system_commands, tech_commands, vault_commands,
 };
 use infrastructure::db::{init_db, DbState};
 use infrastructure::paths::ensure_attachment_directories;
@@ -115,6 +115,20 @@ pub fn run() {
             tech_commands::tech_hard_delete_snippet,
             tech_commands::tech_empty_trash,
             tech_commands::tech_list_gallery,
+            link_commands::links_list_folders,
+            link_commands::links_save_folder,
+            link_commands::links_delete_folder,
+            link_commands::links_list,
+            link_commands::links_get_by_id,
+            link_commands::links_save,
+            link_commands::links_toggle_favorite,
+            link_commands::links_check_duplicate_url,
+            link_commands::links_list_kinds,
+            link_commands::links_soft_delete,
+            link_commands::links_restore,
+            link_commands::links_hard_delete,
+            link_commands::links_list_trash,
+            link_commands::links_empty_trash,
             backup_commands::backup_get_config,
             backup_commands::backup_save_config,
             backup_commands::backup_run_incremental,

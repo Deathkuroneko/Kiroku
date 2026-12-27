@@ -6,6 +6,7 @@ import {
   Code2,
   Film,
   LayoutDashboard,
+  Link2,
   Loader2,
   RefreshCw,
   ShieldCheck,
@@ -113,7 +114,7 @@ onMounted(() => {
       <div
         :class="[
           'grid grid-cols-1 gap-3 sm:grid-cols-2',
-          ui.vaultVisible && overview.vault_counts ? 'lg:grid-cols-4' : 'lg:grid-cols-3',
+          ui.vaultVisible && overview.vault_counts ? 'lg:grid-cols-5' : 'lg:grid-cols-4',
         ]"
       >
         <button
@@ -147,6 +148,23 @@ onMounted(() => {
           </p>
           <p class="text-[11px] text-surface-500 dark:text-surface-400">
             activas · {{ overview.media_counts.trash }} en papelera
+          </p>
+        </button>
+
+        <button
+          type="button"
+          class="flex cursor-pointer flex-col gap-1 rounded-xl border border-surface-200 bg-surface-0 p-4 text-left transition-colors hover:border-emerald-500/50 dark:border-surface-800 dark:bg-surface-900"
+          @click="ui.setActiveSection('links')"
+        >
+          <span class="flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+            <Link2 class="h-4 w-4" />
+            Recursos
+          </span>
+          <p class="text-2xl font-bold text-surface-900 dark:text-surface-100">
+            {{ overview.links_counts.active }}
+          </p>
+          <p class="text-[11px] text-surface-500 dark:text-surface-400">
+            activos · {{ overview.links_counts.trash }} en papelera
           </p>
         </button>
 

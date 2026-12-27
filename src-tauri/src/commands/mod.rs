@@ -1,5 +1,6 @@
 pub mod backup_commands;
 pub mod core_commands;
+pub mod link_commands;
 pub mod media_commands;
 pub mod media_module_commands;
 pub mod search_commands;

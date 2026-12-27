@@ -8,33 +8,41 @@ import TabList from "primevue/tablist";
 import Tab from "primevue/tab";
 import TabPanels from "primevue/tabpanels";
 import TabPanel from "primevue/tabpanel";
-import { CheckSquare, Code2, Film, Loader2, Search, ShieldCheck, Square } from "@lucide/vue";
+import { CheckSquare, Code2, Film, Link2, Loader2, Search, ShieldCheck, Square } from "@lucide/vue";
 
 import type { SelectableItemSummary, SelectableItemsResponse } from "@/types/backup";
 import { bundleListSelectableItems, isTauriRuntime } from "@/api";
 import { useUiStore } from "@/stores/useUiStore";
 
+type PickerTab = "tech" | "media" | "links" | "vault";
+
 const props = defineProps<{
   visible: boolean;
   techIds: string[];
   mediaIds: string[];
+  linkIds: string[];
   vaultIds: string[];
 }>();
 
 const emit = defineEmits<{
   "update:visible": [val: boolean];
-  apply: [payload: { techIds: string[]; mediaIds: string[]; vaultIds: string[] }];
+  apply: [payload: { techIds: string[]; mediaIds: string[]; linkIds: string[]; vaultIds: string[] }];
 }>();
 
 const ui = useUiStore();
 const loading = ref(false);
-const activeTab = ref<"tech" | "media" | "vault">("tech");
+const activeTab = ref<PickerTab>("tech");
 const search = ref("");
-const data = ref<SelectableItemsResponse>({ tech: [], media: [], vault: [] });
+const data = ref<SelectableItemsResponse>({ tech: [], media: [], links: [], vault: [] });
 
 const localTech = ref<Set<string>>(new Set());
 const localMedia = ref<Set<string>>(new Set());
+const localLinks = ref<Set<string>>(new Set());
 const localVault = ref<Set<string>>(new Set());
+
+const visibleTabs = computed<PickerTab[]>(() =>
+  ui.vaultVisible ? ["tech", "media", "links", "vault"] : ["tech", "media", "links"],
+);
 
 watch(
   () => props.visible,
@@ -42,6 +50,7 @@ watch(
     if (!open) return;
     localTech.value = new Set(props.techIds);
     localMedia.value = new Set(props.mediaIds);
+    localLinks.value = new Set(props.linkIds);
     localVault.value = new Set(ui.vaultVisible ? props.vaultIds : []);
     search.value = "";
     if (!ui.vaultVisible && activeTab.value === "vault") activeTab.value = "tech";
@@ -49,7 +58,13 @@ watch(
     if (!isTauriRuntime()) return;
     loading.value = true;
     try {
-      data.value = await bundleListSelectableItems(ui.vaultVisible);
+      const res = await bundleListSelectableItems(ui.vaultVisible);
+      data.value = {
+        tech: res.tech,
+        media: res.media,
+        links: res.links ?? [],
+        vault: res.vault,
+      };
     } finally {
       loading.value = false;
     }
@@ -67,28 +82,30 @@ function filterItems(list: SelectableItemSummary[]): SelectableItemSummary[] {
   );
 }
 
-const filteredTech = computed(() => filterItems(data.value.tech));
-const filteredMedia = computed(() => filterItems(data.value.media));
-const filteredVault = computed(() => filterItems(data.value.vault));
+const filteredByMod = computed<Record<PickerTab, SelectableItemSummary[]>>(() => ({
+  tech: filterItems(data.value.tech),
+  media: filterItems(data.value.media),
+  links: filterItems(data.value.links ?? []),
+  vault: filterItems(data.value.vault),
+}));
 
 const totalSelected = computed(
-  () => localTech.value.size + localMedia.value.size + localVault.value.size,
+  () =>
+    localTech.value.size +
+    localMedia.value.size +
+    localLinks.value.size +
+    localVault.value.size,
 );
 
-function activeSet(): Set<string> {
-  if (activeTab.value === "tech") return localTech.value;
-  if (activeTab.value === "media") return localMedia.value;
-  return localVault.value;
+function getSetRef(mod: PickerTab) {
+  if (mod === "tech") return localTech;
+  if (mod === "media") return localMedia;
+  if (mod === "links") return localLinks;
+  return localVault;
 }
 
-function activeFiltered(): SelectableItemSummary[] {
-  if (activeTab.value === "tech") return filteredTech.value;
-  if (activeTab.value === "media") return filteredMedia.value;
-  return filteredVault.value;
-}
-
-function toggleId(mod: "tech" | "media" | "vault", id: string) {
-  const refSet = mod === "tech" ? localTech : mod === "media" ? localMedia : localVault;
+function toggleId(mod: PickerTab, id: string) {
+  const refSet = getSetRef(mod);
   const next = new Set(refSet.value);
   if (next.has(id)) next.delete(id);
   else next.add(id);
@@ -96,23 +113,21 @@ function toggleId(mod: "tech" | "media" | "vault", id: string) {
 }
 
 function selectFiltered() {
-  const next = new Set(activeSet());
-  for (const item of activeFiltered()) next.add(item.id);
-  if (activeTab.value === "tech") localTech.value = next;
-  else if (activeTab.value === "media") localMedia.value = next;
-  else localVault.value = next;
+  const refSet = getSetRef(activeTab.value);
+  const next = new Set(refSet.value);
+  for (const item of filteredByMod.value[activeTab.value]) next.add(item.id);
+  refSet.value = next;
 }
 
 function clearCurrentTab() {
-  if (activeTab.value === "tech") localTech.value = new Set();
-  else if (activeTab.value === "media") localMedia.value = new Set();
-  else localVault.value = new Set();
+  getSetRef(activeTab.value).value = new Set();
 }
 
 function handleApply() {
   emit("apply", {
     techIds: Array.from(localTech.value),
     mediaIds: Array.from(localMedia.value),
+    linkIds: Array.from(localLinks.value),
     vaultIds: ui.vaultVisible ? Array.from(localVault.value) : [],
   });
   emit("update:visible", false);
@@ -156,6 +171,12 @@ function handleApply() {
               Media ({{ localMedia.size }}/{{ data.media.length }})
             </span>
           </Tab>
+          <Tab value="links">
+            <span class="flex items-center gap-1.5 text-xs">
+              <Link2 class="h-3.5 w-3.5" />
+              Recursos ({{ localLinks.size }}/{{ (data.links ?? []).length }})
+            </span>
+          </Tab>
           <Tab v-if="ui.vaultVisible" value="vault">
             <span class="flex items-center gap-1.5 text-xs">
               <ShieldCheck class="h-3.5 w-3.5" />
@@ -171,23 +192,23 @@ function handleApply() {
           </div>
 
           <template v-else>
-            <TabPanel v-for="mod in (ui.vaultVisible ? ['tech', 'media', 'vault'] : ['tech', 'media']) as ('tech' | 'media' | 'vault')[]" :key="mod" :value="mod">
+            <TabPanel v-for="mod in visibleTabs" :key="mod" :value="mod">
               <div class="max-h-72 divide-y divide-surface-200 overflow-y-auto rounded-lg border border-surface-200 dark:divide-surface-800 dark:border-surface-800">
                 <p
-                  v-if="(mod === 'tech' ? filteredTech : mod === 'media' ? filteredMedia : filteredVault).length === 0"
+                  v-if="filteredByMod[mod].length === 0"
                   class="py-8 text-center text-xs text-surface-400"
                 >
                   Sin elementos para mostrar.
                 </p>
                 <button
-                  v-for="item in (mod === 'tech' ? filteredTech : mod === 'media' ? filteredMedia : filteredVault)"
+                  v-for="item in filteredByMod[mod]"
                   :key="item.id"
                   type="button"
                   class="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-xs transition-colors hover:bg-surface-50 dark:hover:bg-surface-800/60"
                   @click="toggleId(mod, item.id)"
                 >
                   <CheckSquare
-                    v-if="(mod === 'tech' ? localTech : mod === 'media' ? localMedia : localVault).has(item.id)"
+                    v-if="getSetRef(mod).value.has(item.id)"
                     class="h-4 w-4 shrink-0 text-primary-500"
                   />
                   <Square v-else class="h-4 w-4 shrink-0 text-surface-400" />

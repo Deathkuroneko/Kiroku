@@ -7,6 +7,7 @@ import {
   ArrowRight,
   Code2,
   Film,
+  Link2,
   Loader2,
   Search,
   ShieldCheck,
@@ -46,6 +47,7 @@ const scopeOptions = computed<{ label: string; value: SearchScopeFilter }[]>(() 
     { label: "Todos", value: "all" },
     { label: "Tech", value: "tech" },
     { label: "Media", value: "media" },
+    { label: "Recursos", value: "links" },
   ];
   if (ui.vaultVisible) {
     base.push({ label: "Vault", value: "vault" });
@@ -125,6 +127,7 @@ function handleFocus() {
 function moduleIcon(module: string) {
   if (module === "tech") return Code2;
   if (module === "media") return Film;
+  if (module === "links") return Link2;
   return ShieldCheck;
 }
 </script>
@@ -230,6 +233,13 @@ function moduleIcon(module: string) {
                   {{ getModuleBadgeMeta(hit.module).label }}
                 </span>
               </div>
+
+              <p
+                v-if="hit.context_label"
+                class="mt-0.5 truncate text-[11px] text-surface-500 dark:text-surface-400"
+              >
+                {{ hit.context_label }}
+              </p>
 
               <div
                 v-if="parseTagsPreview(hit.tags_preview).length > 0"

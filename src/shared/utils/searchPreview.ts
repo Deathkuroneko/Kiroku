@@ -49,5 +49,11 @@ export function getModuleBadgeMeta(module: SearchModule): {
         badgeClass:
           "border-amber-500/35 bg-amber-500/15 text-amber-800 dark:border-amber-400/30 dark:bg-amber-400/15 dark:text-amber-300",
       };
+    case "links":
+      return {
+        label: "Recursos",
+        badgeClass:
+          "border-emerald-500/35 bg-emerald-500/15 text-emerald-800 dark:border-emerald-400/30 dark:bg-emerald-400/15 dark:text-emerald-300",
+      };
   }
 }

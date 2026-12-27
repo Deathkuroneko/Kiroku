@@ -12,7 +12,7 @@ use super::bundle_models::{
 };
 use super::bundle_reconcile::apply_bundle_discards_tx;
 use super::incremental::emit_backup_progress;
-use crate::application::{media_service, tech_service, vault_service};
+use crate::application::{link_service, media_service, tech_service, vault_service};
 use crate::domain::common::now_iso;
 use crate::infrastructure::paths::{app_data_root, normalize_relative_path};
 use crate::infrastructure::repositories::{search_repo, tombstones_repo};
@@ -201,6 +201,7 @@ pub async fn import_dsbundle_reconciled_in_dir(
     let mut reindex_tech = Vec::new();
     let mut reindex_media = Vec::new();
     let mut reindex_vault = Vec::new();
+    let mut reindex_links = Vec::new();
 
     emit_backup_progress(app, "Importando registros en SQLite...", 40);
     let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
@@ -651,6 +652,83 @@ pub async fn import_dsbundle_reconciled_in_dir(
         }
     }
 
+    // 7. Link folders & links
+    for folder in &payload.link_folders {
+        let sql = if overwrite {
+            "INSERT INTO link_folders (id, name, color, sort_order, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT(id) DO UPDATE SET name = excluded.name, color = excluded.color, sort_order = excluded.sort_order, updated_at = excluded.updated_at"
+        } else {
+            "INSERT OR IGNORE INTO link_folders (id, name, color, sort_order, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)"
+        };
+        sqlx::query(sql)
+            .bind(&folder.id)
+            .bind(&folder.name)
+            .bind(&folder.color)
+            .bind(folder.sort_order)
+            .bind(&folder.created_at)
+            .bind(&folder.updated_at)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+    }
+
+    let mut imported_link_ids = HashSet::new();
+    for link in &payload.links {
+        if skip_set.contains(&("links".into(), link.id.clone())) {
+            report.skipped_locally_deleted += 1;
+            continue;
+        }
+        let existed_active = active_row_exists(&mut tx, "links", &link.id).await?;
+        if existed_active && !overwrite {
+            report.links_skipped += 1;
+            continue;
+        }
+        sqlx::query(
+            r#"
+            INSERT INTO links (id, folder_id, title, url, url_normalized, notes, kind, is_favorite, created_at, updated_at, deleted_at)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, NULL)
+            ON CONFLICT(id) DO UPDATE SET
+                folder_id = excluded.folder_id, title = excluded.title, url = excluded.url,
+                url_normalized = excluded.url_normalized, notes = excluded.notes, kind = excluded.kind,
+                is_favorite = excluded.is_favorite, updated_at = excluded.updated_at, deleted_at = NULL
+            "#,
+        )
+        .bind(&link.id)
+        .bind(&link.folder_id)
+        .bind(&link.title)
+        .bind(&link.url)
+        .bind(&link.url_normalized)
+        .bind(&link.notes)
+        .bind(&link.kind)
+        .bind(link.is_favorite)
+        .bind(&link.created_at)
+        .bind(&link.updated_at)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
+
+        sqlx::query("DELETE FROM link_tags WHERE link_id = ?1")
+            .bind(&link.id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+
+        tombstones_repo::clear_tombstone(&mut *tx, "links", &link.id).await?;
+        imported_link_ids.insert(link.id.clone());
+        reindex_links.push(link.id.clone());
+        report.links_imported += 1;
+    }
+
+    for lt in &payload.link_tags {
+        if imported_link_ids.contains(&lt.link_id) {
+            sqlx::query("INSERT OR IGNORE INTO link_tags (link_id, tag_id) VALUES (?1, ?2)")
+                .bind(&lt.link_id)
+                .bind(&lt.tag_id)
+                .execute(&mut *tx)
+                .await
+                .map_err(|e| e.to_string())?;
+        }
+    }
+
     let discarded_ids = if !discard_items.is_empty() {
         apply_bundle_discards_tx(&mut tx, discard_items, include_vault, &now_iso()).await?
     } else {
@@ -681,6 +759,11 @@ pub async fn import_dsbundle_reconciled_in_dir(
     for id in &reindex_vault {
         if let Some(item) = vault_service::get_by_id(pool, id).await? {
             vault_service::reindex_vault_item(pool, &item).await?;
+        }
+    }
+    for id in &reindex_links {
+        if let Some(item) = link_service::get_by_id(pool, id).await? {
+            link_service::reindex_link(pool, &item).await?;
         }
     }
 

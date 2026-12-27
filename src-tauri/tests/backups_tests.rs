@@ -335,6 +335,7 @@ async fn test_dsbundle_custom_export_inspect_import_and_conflict_strategies() {
             tech_snippet_ids: vec![snip_selected.id.clone()],
             media_item_ids: Vec::new(),
             vault_item_ids: vec![vault_selected.id.clone()],
+            link_ids: Vec::new(),
             output_path: bundle_file.to_string_lossy().to_string(),
         },
     )

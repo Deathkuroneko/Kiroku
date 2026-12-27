@@ -7,7 +7,7 @@
 [![Vue 3](https://img.shields.io/badge/Vue-3-4FC08D?logo=vuedotjs&logoColor=white)](https://vuejs.org/)
 [![SQLite](https://img.shields.io/badge/SQLite-WAL%20%2B%20FTS5-003B57?logo=sqlite&logoColor=white)](https://www.sqlite.org/)
 
-Aplicación de escritorio **offline-first** y multiplataforma (**Windows** y **Linux**) para organizar conocimiento técnico, biblioteca audiovisual/juegos y archivo privado en una única base de datos local SQLite.
+Aplicación de escritorio **offline-first** y multiplataforma (**Windows** y **Linux**) para organizar conocimiento técnico, biblioteca audiovisual/juegos, directorio de recursos/enlaces y archivo privado en una única base de datos local SQLite.
 
 ### Principios de diseño
 - **100% local y offline**: todos los datos viven en un único archivo `kiroku.db` y adjuntos `.avif` en el disco del usuario, sin servidores externos ni telemetría.
@@ -42,6 +42,12 @@ Descarga el instalador para tu sistema operativo desde la página de [**Releases
 - Subtipos adaptativos: **Episódico** (estudio, temporadas, capítulos), **Juego** (desarrollador, plataforma, horas jugadas, progreso) y **General** (autor/editorial).
 - 7 estados (`Sin estado`, `Pendiente`, `Viendo`, `Jugando`, `Completado`, `En pausa`, `Abandonado`), títulos alternativos (`EN / JP / Romaji`), tags multilingües, enlaces externos, campos personalizados, vistas en cuadrícula/lista y papelera con vaciado en lote.
 
+### Recursos (Links)
+- Directorio local rápido para herramientas, repositorios, modelos IA, documentación y referencias con **carpetas opcionales de 1 nivel** (al borrar una carpeta sus enlaces pasan a *Sin carpeta* sin perderse).
+- **Tipos personalizables** (5 tipos base + opción *Otro* para crear nuevos tipos que se incorporan automáticamente a los filtros), favoritos, notas rápidas y papelera lógica con vaciado en lote.
+- **Detección en vivo de URLs duplicadas** normalizando esquema, dominio y `/` final mientras preserva parámetros de query (`?v=1` vs `?v=2`), con acceso directo al registro existente o a la Papelera sin bloquear el guardado.
+- **Tags multilingües globales con alta rápida** desde el propio formulario de recurso, integración completa con el buscador global `Ctrl+K`, el panel `Resumen` y exportación/importación `.dsbundle` con reconciliación bidireccional (`deletion_tombstones`).
+
 ### Vault
 - Archivo privado para juegos/archivos locales o en servidor con estado de ejecución (`Portable`, `Instalable`, `Emulado`, `APK`, `Web`, `Otro`) y estado de almacenamiento (`PC`, `Servidor`, `Ambos`, `Eliminado`, `Sin archivo`).
 - Raíces de almacenamiento configurables con rutas independientes para Windows y Linux, apertura directa del archivo en el explorador del sistema (`reveal_in_file_manager`), verificador masivo de archivos locales rotos y detector de duplicados al escribir el título.
@@ -59,7 +65,7 @@ Descarga el instalador para tu sistema operativo desde la página de [**Releases
 
 ### Resumen y pantalla de inicio
 - Vista **Resumen** (`SystemOverviewView`) con métricas generales, uso de almacenamiento `kiroku.db` + barra proporcional AVIF por módulo, estado de salud del respaldo incremental, actividad reciente y acceso rápido a favoritos (respetando estrictamente el Modo Privacidad de `Vault`).
-- **Pantalla de inicio configurable** desde Configuración (`Tech`, `Media` o `Resumen`) e indicador discreto de estado de respaldo en la barra lateral.
+- **Pantalla de inicio configurable** desde Configuración (`Tech`, `Media`, `Recursos` o `Resumen`) e indicador discreto de estado de respaldo en la barra lateral.
 
 ### Respaldos, paquetes `.dsbundle` e importador v1
 - **Respaldo incremental**: snapshot SQLite íntegro en caliente (`VACUUM INTO`), copia incremental solo de archivos `.avif` nuevos, política de retención configurable y restauración segura mediante `kiroku.db.pending_restore` al reiniciar.
@@ -124,28 +130,30 @@ Kiroku/
 │   ├── ci.yml                  # Build frontend + cargo test en Ubuntu 22.04
 │   └── release.yml             # Compilación de instaladores Windows + Linux (draft release)
 ├── src/
-│   ├── api/                    # Wrappers IPC tipados (core, tech, mediaModule, vault, backup, search, system)
+│   ├── api/                    # Wrappers IPC tipados (core, tech, mediaModule, links, vault, backup, search, system)
 │   ├── features/
 │   │   ├── backups/            # Respaldo incremental, exportación/importación .dsbundle y reconciliación bidireccional
+│   │   ├── links/              # Módulo Recursos (carpetas 1 nivel, filtros, detección de duplicados, drawer y papelera)
 │   │   ├── media/              # Biblioteca Media (árbol, tarjetas, detalle, formulario, papelera)
 │   │   ├── settings/           # Tags globales, raíces, importador v1, apariencia/escala/inicio, PIN y zona de peligro
 │   │   ├── system/             # Vista Resumen (métricas, almacenamiento AVIF, salud de respaldo, recientes y favoritos)
 │   │   ├── tech/               # Espacios/Secciones/Temas, snippets multibloque, comfyMeta, galería virtualizada y papelera
 │   │   └── vault/              # Archivo privado, lista/galería, verificador local y papelera
 │   ├── shared/                 # AppShell, GlobalSearchBar, CoverUploader, ImageLightbox, UploadQueueBanner, VaultPinDialog
-│   ├── stores/                 # Pinia stores (ui, core, search, tech, media, vault, uploadQueue)
+│   ├── stores/                 # Pinia stores (ui, core, search, tech, media, links, vault, uploadQueue)
 │   └── types/                  # Interfaces y DTOs TypeScript
 ├── src-tauri/
 │   ├── migrations/
 │   │   ├── 0001_initial_schema.sql
 │   │   ├── 0002_flexible_placement.sql
-│   │   └── 0003_deletion_tombstones.sql
+│   │   ├── 0003_deletion_tombstones.sql
+│   │   └── 0004_links.sql
 │   ├── src/
 │   │   ├── domain/             # Entidades, inputs y validaciones
 │   │   ├── infrastructure/     # SQLite WAL/FTS5, normalizador Unicode, motor AVIF, os_utils y repositorios
 │   │   ├── application/        # Servicios de negocio, resumen del sistema, limpieza huérfanos, PIN, reset, importer_v1 y backups/
 │   │   └── commands/           # Comandos Tauri IPC
-│   └── tests/                  # 9 suites de pruebas de integración Rust (31 pruebas)
+│   └── tests/                  # 10 suites de pruebas de integración Rust (36 pruebas)
 ├── package.json
 └── README.md
 ```
@@ -203,7 +211,7 @@ npm run tauri build
 ```
 
 ### Suites de pruebas (`src-tauri/tests/`)
-`cargo test --manifest-path src-tauri/Cargo.toml` ejecuta **9 suites (31 pruebas de integración)** sobre SQLite en memoria y directorios temporales:
+`cargo test --manifest-path src-tauri/Cargo.toml` ejecuta **10 suites (36 pruebas de integración)** sobre SQLite en memoria y directorios temporales:
 - `db_and_search.rs` (5): migraciones, repositorios core, normalizador + FTS5 trigram, aislamiento de privacidad de Vault, importador v1 y passthrough AVIF.
 - `vault_tests.rs` (5): CRUD Vault, tags multilingües, detección de duplicados, papelera/restauración, aislamiento en búsqueda global y formateo de argumentos Windows Explorer.
 - `media_tests.rs` (3): árbol Media con conteos exactos, subtipos adaptativos, movimiento entre colecciones, búsqueda multilingüe, papelera y reindexación de tags.
@@ -213,6 +221,7 @@ npm run tauri build
 - `backups_tests.rs` (2): respaldo incremental (`VACUUM INTO`, deduplicación AVIF, retención y staging de restauración) y exportación/inspección/importación `.dsbundle` con estrategias `skip` y `overwrite`.
 - `overview_21a_tests.rs` (2): métricas del panel `Resumen` con aislamiento estricto de `Vault` y diagnóstico de salud de respaldos incrementales.
 - `reconciliation_21b_tests.rs` (4): ciclo de vida de `deletion_tombstones`, reconciliación bidireccional `.dsbundle` (descarte seguro a Papelera y prevención de resurrección de registros eliminados localmente), privacidad de `Vault`, soporte `custom` y retrocompatibilidad `v2.0.x`.
+- `links_22a_tests.rs` (5): carpetas de 1 nivel y preservación de links al borrarlas, normalización y detección de URLs duplicadas, filtros/paginación/búsqueda global y reindexación de tags, reconciliación bidireccional `.dsbundle` + compatibilidad legacy, e integración con `Resumen` y `reset`.
 
 ### CI/CD (GitHub Actions)
 - **`.github/workflows/ci.yml`**: se ejecuta en `push` a `main` y en `pull_request` sobre `ubuntu-22.04`, verificando `npm ci && npm run build` y `cargo test`.

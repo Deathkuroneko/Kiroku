@@ -1,6 +1,6 @@
-export type SearchModule = "tech" | "media" | "vault";
+export type SearchModule = "tech" | "media" | "vault" | "links";
 
-export type SearchEntityType = "tech_snippet" | "media_item" | "vault_item";
+export type SearchEntityType = "tech_snippet" | "media_item" | "vault_item" | "link";
 
 export interface SearchHit {
   entity_type: SearchEntityType;
@@ -9,6 +9,7 @@ export interface SearchHit {
   title_display: string;
   thumb_path: string;
   tags_preview: string;
+  context_label?: string | null;
 }
 
 export interface QuickSearchRequest {

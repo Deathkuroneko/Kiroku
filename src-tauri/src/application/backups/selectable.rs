@@ -139,5 +139,57 @@ pub async fn list_selectable_items(
         Vec::new()
     };
 
-    Ok(SelectableItemsResponse { tech, media, vault })
+    let link_tag_pairs: Vec<(String, String)> = sqlx::query_as(
+        r#"
+        SELECT lt.link_id, t.name_es
+        FROM link_tags lt
+        INNER JOIN tags t ON t.id = lt.tag_id AND t.deleted_at IS NULL
+        ORDER BY t.name_es COLLATE NOCASE ASC
+        "#,
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(|e| e.to_string())?;
+    let mut link_tags: HashMap<String, Vec<String>> = HashMap::new();
+    for (link_id, name) in link_tag_pairs {
+        link_tags.entry(link_id).or_default().push(name);
+    }
+
+    let link_rows: Vec<(String, String, Option<String>, String)> = sqlx::query_as(
+        r#"
+        SELECT l.id, l.title, f.name, l.kind
+        FROM links l
+        LEFT JOIN link_folders f ON f.id = l.folder_id
+        WHERE l.deleted_at IS NULL
+        ORDER BY l.title COLLATE NOCASE ASC
+        "#,
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(|e| format!("Error listando recursos seleccionables: {}", e))?;
+
+    let links = link_rows
+        .into_iter()
+        .map(|(id, title, folder_name, kind)| {
+            let context_path = match folder_name.as_deref().map(str::trim).filter(|s| !s.is_empty())
+            {
+                Some(fname) => format!("{} › {}", fname, kind),
+                None => kind,
+            };
+            let tags = link_tags.remove(&id).unwrap_or_default();
+            SelectableItemSummary {
+                id,
+                title,
+                context_path,
+                tags,
+            }
+        })
+        .collect();
+
+    Ok(SelectableItemsResponse {
+        tech,
+        media,
+        vault,
+        links,
+    })
 }
