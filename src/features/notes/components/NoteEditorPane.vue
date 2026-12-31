@@ -4,24 +4,21 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { useConfirm } from "primevue/useconfirm";
 import { useToast } from "primevue/usetoast";
 import Button from "primevue/button";
-import MultiSelect from "primevue/multiselect";
 import Select from "primevue/select";
 import {
   ArrowLeft,
   ChevronDown,
   ChevronUp,
-  Plus,
   Save,
   Star,
 } from "@lucide/vue";
 
-import type { Tag } from "@/types/core";
 import type { NoteAttachmentDto, NoteDetailDto } from "@/types/notes";
 import { isTauriRuntime, notesUploadImageBytes, notesUploadImagePath } from "@/api";
 import { useCoreStore } from "@/stores/useCoreStore";
 import { useNotesStore } from "@/stores/useNotesStore";
 import ImageLightbox from "@/shared/components/ImageLightbox.vue";
-import TagFormDialog from "@/features/settings/components/TagFormDialog.vue";
+import TagFieldSelector from "@/shared/components/tags/TagFieldSelector.vue";
 import NoteFormatToolbar, {
   type NoteEditorViewMode,
 } from "@/features/notes/components/NoteFormatToolbar.vue";
@@ -65,7 +62,6 @@ const attachments = ref<NoteAttachmentDto[]>([]);
 const saving = ref(false);
 const uploadingImage = ref(false);
 const dirty = ref(false);
-const tagDialogOpen = ref(false);
 
 const lightboxVisible = ref(false);
 const lightboxSrc = ref<string | null>(null);
@@ -120,13 +116,6 @@ const subtopicOptions = computed(() => {
     ...(found?.subtopics ?? []).map((s) => ({ id: s.id as string | null, name: s.name })),
   ];
 });
-
-const tagOptions = computed(() =>
-  core.tags.map((t) => ({
-    id: t.id,
-    label: t.name_en ? `${t.name_es} (${t.name_en})` : t.name_es,
-  })),
-);
 
 const charCount = computed(() => content.value.length);
 const wordCount = computed(() => {
@@ -337,14 +326,6 @@ async function handlePrintNote() {
   }
 }
 
-async function handleTagCreated(createdTag: Tag) {
-  await core.loadCoreData();
-  if (!tagIds.value.includes(createdTag.id)) {
-    tagIds.value = [...tagIds.value, createdTag.id];
-    dirty.value = true;
-  }
-}
-
 async function handleSave() {
   if (!title.value.trim() && !content.value.trim() && attachments.value.length === 0) {
     toast.add({
@@ -530,36 +511,10 @@ function openLightbox(payload: { src: string; alt: string }) {
           />
         </div>
 
-        <div class="flex flex-col gap-1 sm:col-span-2">
-          <div class="flex items-center justify-between gap-2">
-            <label class="text-[11px] font-medium text-surface-500 dark:text-surface-400">
-              Tags globales
-            </label>
-            <Button
-              type="button"
-              size="small"
-              severity="secondary"
-              outlined
-              label="Nuevo tag"
-              class="!py-0.5 !text-[11px]"
-              @click="tagDialogOpen = true"
-            >
-              <template #icon>
-                <Plus class="h-3 w-3 shrink-0" />
-              </template>
-            </Button>
-          </div>
-          <MultiSelect
+        <div class="sm:col-span-2">
+          <TagFieldSelector
             v-model="tagIds"
-            :options="tagOptions"
-            option-label="label"
-            option-value="id"
-            filter
-            display="chip"
-            placeholder="Selecciona tags..."
-            empty-message="No hay tags creados"
-            empty-filter-message="Sin coincidencias"
-            class="w-full !text-xs"
+            label="Tags globales"
             @update:model-value="markDirty"
           />
         </div>
@@ -636,12 +591,6 @@ function openLightbox(payload: { src: string; alt: string }) {
       v-model:visible="lightboxVisible"
       :src="lightboxSrc"
       :alt="lightboxAlt"
-    />
-
-    <TagFormDialog
-      v-model:visible="tagDialogOpen"
-      :editing-tag="null"
-      @saved="handleTagCreated"
     />
   </section>
 </template>

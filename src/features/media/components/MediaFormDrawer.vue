@@ -1,19 +1,18 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed } from "vue";
 import Button from "primevue/button";
 import Drawer from "primevue/drawer";
 import InputNumber from "primevue/inputnumber";
 import InputText from "primevue/inputtext";
-import MultiSelect from "primevue/multiselect";
 import Select from "primevue/select";
 import Textarea from "primevue/textarea";
-import { Folder, Layers, Plus } from "@lucide/vue";
+import { Folder, Layers } from "@lucide/vue";
 
 import type { MediaItemDto } from "@/types/media";
-import { useCoreStore } from "@/stores/useCoreStore";
 import CoverUploader from "@/shared/components/CoverUploader.vue";
 import DynamicPairsEditor from "@/shared/components/DynamicPairsEditor.vue";
-import TagFormDialog from "@/features/settings/components/TagFormDialog.vue";
+import FormDraftBanner from "@/shared/components/FormDraftBanner.vue";
+import TagFieldSelector from "@/shared/components/tags/TagFieldSelector.vue";
 import {
   useMediaForm,
   type MediaTargetOption,
@@ -32,8 +31,6 @@ const emit = defineEmits<{
   "update:visible": [value: boolean];
 }>();
 
-const core = useCoreStore();
-const tagDialogOpen = ref(false);
 const isEditing = computed(() => props.editingItem !== null);
 
 const {
@@ -44,12 +41,32 @@ const {
   customPairs,
   form,
   targetOptions,
+  isDirty,
+  draftRestored,
+  hasActiveDraft,
+  clearDraft,
+  requestClose,
   submit,
 } = useMediaForm(
   () => props.visible,
   () => props.editingItem,
   () => emit("update:visible", false),
 );
+
+const closeButtonProps = computed(() =>
+  !isEditing.value && hasActiveDraft.value
+    ? {
+        severity: "secondary",
+        text: true,
+        rounded: true,
+        title: "Cerrar temporalmente (el borrador se conserva)",
+      }
+    : undefined,
+);
+
+function handleCloseRequest() {
+  requestClose(() => emit("update:visible", false));
+}
 
 const selectedTargetOption = computed<MediaTargetOption | undefined>(() =>
   targetOptions.value.find((o) => o.value === form.target_key),
@@ -60,10 +77,24 @@ const selectedTargetOption = computed<MediaTargetOption | undefined>(() =>
   <Drawer
     :visible="visible"
     position="right"
-    :header="isEditing ? 'Editar ficha Media' : 'Nueva ficha Media'"
+    :dismissable="false"
+    :close-on-escape="!isDirty"
+    :close-button-props="closeButtonProps"
     class="!w-full max-w-2xl"
-    @update:visible="(val: boolean) => emit('update:visible', val)"
+    @update:visible="(val: boolean) => { if (!val) handleCloseRequest(); }"
   >
+    <template #header>
+      <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2 pr-2">
+        <span class="text-base font-semibold text-surface-900 dark:text-surface-100">
+          {{ isEditing ? "Editar ficha Media" : "Nueva ficha Media" }}
+        </span>
+        <FormDraftBanner
+          :visible="!isEditing && hasActiveDraft"
+          :restored="draftRestored"
+          @clear="clearDraft"
+        />
+      </div>
+    </template>
     <form class="flex flex-col gap-4 pb-6" @submit.prevent="submit">
       <!-- Target Location (Title or Collection) + Subtype -->
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -227,28 +258,7 @@ const selectedTargetOption = computed<MediaTargetOption | undefined>(() =>
       </section>
 
       <!-- Multilingual Tags -->
-      <div class="flex flex-col gap-1">
-        <div class="flex items-center justify-between">
-          <label class="text-xs font-medium text-surface-600 dark:text-surface-300">Tags</label>
-          <Button type="button" size="small" severity="secondary" text label="Tag" @click="tagDialogOpen = true">
-            <template #icon>
-              <Plus class="h-3.5 w-3.5 shrink-0" />
-            </template>
-          </Button>
-        </div>
-        <MultiSelect
-          v-model="form.tag_ids"
-          :options="core.tags"
-          option-label="name_es"
-          option-value="id"
-          :filter-fields="['name_es', 'name_en', 'name_jp', 'name_romaji', 'aliases_text']"
-          filter
-          display="chip"
-          size="small"
-          placeholder="Buscar tags por ES/EN/JP/Romaji..."
-          class="w-full"
-        />
-      </div>
+      <TagFieldSelector v-model="form.tag_ids" />
 
       <!-- Synopsis & Notes -->
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -281,12 +291,13 @@ const selectedTargetOption = computed<MediaTargetOption | undefined>(() =>
     <template #footer>
       <div class="flex w-full justify-end gap-2 border-t border-surface-200 bg-surface-0 pt-3 dark:border-surface-800 dark:bg-surface-900">
         <Button
+          v-tooltip.top="!isEditing && hasActiveDraft ? 'Cierra temporalmente el panel conservando el borrador' : undefined"
           type="button"
           size="small"
           severity="secondary"
           text
-          label="Cancelar"
-          @click="emit('update:visible', false)"
+          :label="!isEditing && hasActiveDraft ? 'Ocultar (borrador)' : 'Cancelar'"
+          @click="handleCloseRequest"
         />
         <Button
           type="button"
@@ -297,7 +308,5 @@ const selectedTargetOption = computed<MediaTargetOption | undefined>(() =>
         />
       </div>
     </template>
-
-    <TagFormDialog v-model:visible="tagDialogOpen" :editing-tag="null" />
   </Drawer>
 </template>

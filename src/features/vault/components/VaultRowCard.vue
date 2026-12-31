@@ -1,14 +1,12 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useToast } from "primevue/usetoast";
-import Button from "primevue/button";
 import {
   AlertTriangle,
   ChevronDown,
   ChevronRight,
   ExternalLink as ExternalLinkIcon,
   Pencil,
-  ShieldCheck,
   Star,
   Trash2,
 } from "@lucide/vue";
@@ -19,6 +17,8 @@ import { openExternalUrl } from "@/api";
 import { useCoreStore } from "@/stores/useCoreStore";
 import { useAssetUrl } from "@/shared/composables/useAssetUrl";
 import TagBadge from "@/shared/components/TagBadge.vue";
+import VaultCoverPlaceholder from "@/features/vault/components/VaultCoverPlaceholder.vue";
+import VaultFileExtBadge from "@/features/vault/components/VaultFileExtBadge.vue";
 import VaultFilePanel from "@/features/vault/components/VaultFilePanel.vue";
 import {
   getExecutionMeta,
@@ -112,7 +112,13 @@ async function handleOpenLink(url: string) {
           class="h-full w-full object-contain"
           loading="lazy"
         />
-        <ShieldCheck v-else class="h-5 w-5 text-surface-400 dark:text-surface-500" />
+        <VaultCoverPlaceholder
+          v-else
+          :file-ext="item.file_ext"
+          :file-name="item.file_name"
+          :execution-type="item.execution_type"
+          size="sm"
+        />
       </div>
 
       <!-- Main Info -->
@@ -150,12 +156,11 @@ async function handleOpenLink(url: string) {
           <span :class="['rounded-full border px-2 py-0.5 text-[10px] font-medium', storageMeta.badgeClass]">
             {{ storageMeta.label }}
           </span>
-          <span
-            v-if="item.file_ext"
-            class="rounded border border-surface-200 bg-surface-50 px-1.5 py-0.5 font-mono text-[10px] text-surface-600 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-300"
-          >
-            {{ item.file_ext }}
-          </span>
+          <VaultFileExtBadge
+            :file-ext="item.file_ext"
+            :file-name="item.file_name"
+            :execution-type="item.execution_type"
+          />
           <span
             v-if="isMissingLocal"
             class="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300"
@@ -214,7 +219,7 @@ async function handleOpenLink(url: string) {
       v-if="isExpanded"
       class="grid grid-cols-1 gap-5 border-t border-surface-200 bg-surface-50/40 p-4 md:grid-cols-[300px_1fr] lg:grid-cols-[340px_1fr] dark:border-surface-800 dark:bg-surface-950/35"
     >
-      <!-- Left Column: Adaptive Uncropped Cover + Rating + Quick Actions -->
+      <!-- Left Column: Adaptive Uncropped Cover + Rating -->
       <div class="flex flex-col gap-3">
         <div
           class="flex min-h-[180px] max-h-[320px] w-full items-center justify-center overflow-hidden rounded-xl border border-surface-200 bg-surface-100 p-1.5 dark:border-surface-800 dark:bg-surface-900/80"
@@ -226,7 +231,13 @@ async function handleOpenLink(url: string) {
             class="mx-auto max-h-[308px] max-w-full cursor-zoom-in rounded-lg object-contain"
             @click="fullCoverUrl && emit('previewCover', fullCoverUrl, item.title)"
           />
-          <ShieldCheck v-else class="h-10 w-10 text-surface-400" />
+          <VaultCoverPlaceholder
+            v-else
+            :file-ext="item.file_ext"
+            :file-name="item.file_name"
+            :execution-type="item.execution_type"
+            size="lg"
+          />
         </div>
 
         <div
@@ -235,25 +246,6 @@ async function handleOpenLink(url: string) {
         >
           <Star class="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
           {{ item.rating }} / 10
-        </div>
-
-        <div class="flex flex-col gap-1.5">
-          <Button size="small" label="Editar" @click="emit('edit', item)">
-            <template #icon>
-              <Pencil class="h-3.5 w-3.5 shrink-0" />
-            </template>
-          </Button>
-          <Button
-            size="small"
-            severity="danger"
-            outlined
-            label="Mover a papelera"
-            @click="emit('trash', item)"
-          >
-            <template #icon>
-              <Trash2 class="h-3.5 w-3.5 shrink-0" />
-            </template>
-          </Button>
         </div>
       </div>
 

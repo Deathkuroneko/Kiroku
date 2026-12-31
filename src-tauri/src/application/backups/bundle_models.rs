@@ -20,10 +20,25 @@ pub struct BackupConfig {
     pub last_backup_at: Option<String>,
     #[serde(default)]
     pub last_snapshot_path: Option<String>,
+    #[serde(default = "default_auto_backup_frequency")]
+    pub auto_backup_frequency: String,
 }
 
 fn default_retention() -> u32 {
     10
+}
+
+pub fn default_auto_backup_frequency() -> String {
+    "off".to_string()
+}
+
+pub fn normalize_auto_backup_frequency(raw: &str) -> String {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "daily" => "daily".to_string(),
+        "weekly" => "weekly".to_string(),
+        "monthly" => "monthly".to_string(),
+        _ => "off".to_string(),
+    }
 }
 
 impl Default for BackupConfig {
@@ -33,8 +48,15 @@ impl Default for BackupConfig {
             retention_count: default_retention(),
             last_backup_at: None,
             last_snapshot_path: None,
+            auto_backup_frequency: default_auto_backup_frequency(),
         }
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AutoBackupCheckResult {
+    pub status: String,
+    pub report: Option<IncrementalBackupReport>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

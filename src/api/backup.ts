@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
+  AutoBackupCheckResult,
   BackupConfig,
   BackupProgressPayload,
   BundleDiscardRef,
@@ -31,6 +32,10 @@ export async function backupRunIncremental(
     targetDir,
     retentionCount,
   });
+}
+
+export async function runAutoBackupIfDue(): Promise<AutoBackupCheckResult> {
+  return invoke<AutoBackupCheckResult>("backup_run_auto_if_due");
 }
 
 export async function backupStageRestore(

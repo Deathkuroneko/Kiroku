@@ -7,8 +7,8 @@ use sqlx::SqlitePool;
 use tauri::{AppHandle, Emitter};
 
 use super::bundle_models::{
-    BackupConfig, BackupProgressPayload, IncrementalBackupReport, RestoreStageReport,
-    BACKUP_PROGRESS_EVENT,
+    normalize_auto_backup_frequency, BackupConfig, BackupProgressPayload, IncrementalBackupReport,
+    RestoreStageReport, BACKUP_PROGRESS_EVENT,
 };
 use crate::domain::common::now_iso;
 use crate::infrastructure::db::PENDING_RESTORE_FILE;
@@ -34,7 +34,9 @@ pub async fn get_backup_config(pool: &SqlitePool) -> Result<BackupConfig, String
     let Some(val) = settings_repo::get_setting(pool, BACKUP_CONFIG_SETTING_KEY).await? else {
         return Ok(BackupConfig::default());
     };
-    Ok(serde_json::from_value(val).unwrap_or_default())
+    let mut cfg: BackupConfig = serde_json::from_value(val).unwrap_or_default();
+    cfg.auto_backup_frequency = normalize_auto_backup_frequency(&cfg.auto_backup_frequency);
+    Ok(cfg)
 }
 
 pub async fn save_backup_config(
@@ -43,6 +45,7 @@ pub async fn save_backup_config(
 ) -> Result<BackupConfig, String> {
     config.target_dir = config.target_dir.trim().to_string();
     config.retention_count = config.retention_count.max(1);
+    config.auto_backup_frequency = normalize_auto_backup_frequency(&config.auto_backup_frequency);
     let val = serde_json::to_value(&config)
         .map_err(|e| format!("Error serializando configuración de respaldo: {}", e))?;
     settings_repo::set_setting(pool, BACKUP_CONFIG_SETTING_KEY, &val).await?;
@@ -204,12 +207,14 @@ pub async fn run_incremental_backup_in_dir(
     emit_backup_progress(app, "Aplicando política de retención...", 88);
     let old_snapshots_pruned = prune_old_snapshots(&snapshots_dir, keep as usize);
 
+    let existing_cfg = get_backup_config(pool).await.unwrap_or_default();
     let completed_at = now_iso();
     let updated_cfg = BackupConfig {
         target_dir: target_dir.to_string_lossy().to_string(),
         retention_count: keep,
         last_backup_at: Some(completed_at.clone()),
         last_snapshot_path: Some(snapshot_str.clone()),
+        auto_backup_frequency: existing_cfg.auto_backup_frequency,
     };
     let _ = save_backup_config(pool, updated_cfg).await?;
 

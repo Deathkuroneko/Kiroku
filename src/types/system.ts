@@ -1,3 +1,5 @@
+import type { AutoBackupFrequency } from "./backup";
+
 export interface ModuleCountDto {
   active: number;
   trash: number;
@@ -33,6 +35,7 @@ export interface BackupHealthDto {
   retention_count: number;
   snapshot_count: number | null;
   target_accessible: boolean;
+  auto_backup_frequency: AutoBackupFrequency;
 }
 
 export interface SystemOverviewDto {

@@ -140,6 +140,8 @@ onMounted(async () => {
           :item="item"
           :is-highlighted="media.highlightedId === item.id"
           @select="openDetail"
+          @edit="openEditItem"
+          @trash="handleTrash"
         />
       </div>
 
@@ -169,8 +171,6 @@ onMounted(async () => {
     <MediaDetailDialog
       v-model:visible="detailOpen"
       :item="detailItem"
-      @edit="openEditItem"
-      @trash="handleTrash"
       @preview-cover="openPreview"
       @tag-click="media.toggleTagFilter"
     />

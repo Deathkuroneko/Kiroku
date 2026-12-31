@@ -9,6 +9,7 @@ import type {
 } from "@/types/tech";
 import { useTechStore } from "@/stores/useTechStore";
 import { useDrawerCoverLifecycle } from "@/shared/composables/useDrawerCoverLifecycle";
+import { useFormDraft } from "@/shared/composables/useFormDraft";
 import {
   buildComfyDescription,
   parseComfyDescription,
@@ -33,6 +34,25 @@ export interface EditableBlock {
   language: string;
   content: string;
   is_collapsed: boolean;
+}
+
+interface TechSnippetDraft {
+  target_key: string;
+  title: string;
+  description: string;
+  is_favorite: boolean;
+  editorMode: TechEditorMode;
+  comfy: {
+    steps: string;
+    cfg: string;
+    sampler: string;
+    scheduler: string;
+    seed: string;
+    clipSkip: string;
+    extraText: string;
+  };
+  coverAttachment: Attachment | null;
+  blocks: Omit<EditableBlock, "localKey">[];
 }
 
 function makeKey(): string {
@@ -74,8 +94,18 @@ export function useTechSnippetForm(
   const coverAttachment = ref<Attachment | null>(null);
   const blocks = ref<EditableBlock[]>([]);
 
-  const { activeUploadJobId, resetForSession, completeOnSave } =
-    useDrawerCoverLifecycle("tech", isOpen, coverAttachment);
+  const {
+    activeUploadJobId,
+    resetForSession,
+    trackRestoredDraftCover,
+    discardDraftCover,
+    completeOnSave,
+  } = useDrawerCoverLifecycle(
+    "tech",
+    isOpen,
+    coverAttachment,
+    () => getEditingSnippet() === null,
+  );
 
   const form = reactive({
     target_key: "",
@@ -162,21 +192,124 @@ export function useTechSnippetForm(
     editorMode.value = nextMode;
   }
 
+  function getEmptyState(): TechSnippetDraft {
+    return {
+      target_key: defaultTargetKey(),
+      title: "",
+      description: "",
+      is_favorite: false,
+      editorMode: "info",
+      comfy: {
+        steps: "",
+        cfg: "",
+        sampler: "",
+        scheduler: "",
+        seed: "",
+        clipSkip: "",
+        extraText: "",
+      },
+      coverAttachment: null,
+      blocks: [
+        {
+          id: null,
+          block_type: "code",
+          title: "",
+          language: "bash",
+          content: "",
+          is_collapsed: false,
+        },
+      ],
+    };
+  }
+
+  function getState(): TechSnippetDraft {
+    return {
+      target_key: form.target_key,
+      title: form.title,
+      description: form.description,
+      is_favorite: form.is_favorite,
+      editorMode: editorMode.value,
+      comfy: { ...comfy },
+      coverAttachment: coverAttachment.value,
+      blocks: blocks.value.map(({ localKey: _k, ...rest }) => ({ ...rest })),
+    };
+  }
+
+  function applyState(state: TechSnippetDraft) {
+    const validTarget = targetOptions.value.some((o) => o.value === state.target_key);
+    form.target_key = validTarget ? state.target_key : defaultTargetKey();
+    form.title = state.title ?? "";
+    form.description = state.description ?? "";
+    form.is_favorite = Boolean(state.is_favorite);
+    editorMode.value = state.editorMode === "comfy" ? "comfy" : "info";
+
+    comfy.steps = state.comfy?.steps ?? "";
+    comfy.cfg = state.comfy?.cfg ?? "";
+    comfy.sampler = state.comfy?.sampler ?? "";
+    comfy.scheduler = state.comfy?.scheduler ?? "";
+    comfy.seed = state.comfy?.seed ?? "";
+    comfy.clipSkip = state.comfy?.clipSkip ?? "";
+    comfy.extraText = state.comfy?.extraText ?? "";
+
+    coverAttachment.value = state.coverAttachment ?? null;
+    blocks.value =
+      state.blocks && state.blocks.length > 0
+        ? state.blocks.map((b) => ({
+            localKey: b.id ?? makeKey(),
+            id: b.id ?? null,
+            block_type: b.block_type ?? "code",
+            title: b.title ?? "",
+            language: b.language ?? "",
+            content: b.content ?? "",
+            is_collapsed: Boolean(b.is_collapsed),
+          }))
+        : [
+            {
+              localKey: makeKey(),
+              id: null,
+              block_type: "code",
+              title: "",
+              language: "bash",
+              content: "",
+              is_collapsed: false,
+            },
+          ];
+  }
+
+  const draft = useFormDraft<TechSnippetDraft>({
+    storageKey: "kiroku:draft:tech",
+    isOpen,
+    isEditing: () => getEditingSnippet() !== null,
+    getState,
+    applyState,
+    getEmptyState,
+    onClearDraft: () => {
+      discardDraftCover();
+    },
+  });
+
   function hydrate(snippet: TechSnippetDto | null) {
     resetForSession(snippet?.attachment_id ?? null);
-    form.target_key = snippet ? targetKeyFromSnippet(snippet) : defaultTargetKey();
-    form.title = snippet?.title ?? "";
-    form.description = snippet?.description ?? "";
-    form.is_favorite = snippet?.is_favorite ?? false;
 
-    const parsed = applyParsedComfy(snippet?.description);
+    if (!snippet) {
+      const restored = draft.initCreationSession();
+      if (restored?.coverAttachment?.id) {
+        trackRestoredDraftCover(restored.coverAttachment.id);
+      }
+      return;
+    }
+
+    form.target_key = targetKeyFromSnippet(snippet);
+    form.title = snippet.title;
+    form.description = snippet.description ?? "";
+    form.is_favorite = snippet.is_favorite;
+
+    const parsed = applyParsedComfy(snippet.description);
     editorMode.value =
-      snippet && (parsed.hasComfyMeta || Boolean(snippet.attachment_id))
-        ? "comfy"
-        : "info";
+      parsed.hasComfyMeta || Boolean(snippet.attachment_id) ? "comfy" : "info";
 
     coverAttachment.value =
-      snippet?.attachment_id && snippet.cover_path && snippet.cover_thumb_path
+      snippet.attachment_id && snippet.cover_path && snippet.cover_thumb_path
         ? {
             id: snippet.attachment_id,
             sha256_hash: "",
@@ -190,7 +323,7 @@ export function useTechSnippetForm(
           }
         : null;
 
-    if (snippet && snippet.blocks.length > 0) {
+    if (snippet.blocks.length > 0) {
       blocks.value = snippet.blocks.map((b) => ({
         localKey: b.id,
         id: b.id,
@@ -213,6 +346,8 @@ export function useTechSnippetForm(
         },
       ];
     }
+
+    draft.initEditSession();
   }
 
   watch(
@@ -310,6 +445,7 @@ export function useTechSnippetForm(
       const editing = getEditingSnippet();
       const saved = await tech.saveSnippet(payload, editing?.id);
       const pendingCover = completeOnSave(saved.id, saved.attachment_id, payload.title);
+      draft.clearOnSave();
 
       toast.add({
         severity: "success",
@@ -341,6 +477,11 @@ export function useTechSnippetForm(
     form,
     comfy,
     targetOptions,
+    isDirty: draft.isDirty,
+    draftRestored: draft.draftRestored,
+    hasActiveDraft: draft.hasActiveDraft,
+    clearDraft: draft.clearDraft,
+    requestClose: draft.requestClose,
     setEditorMode,
     addBlock,
     addPromptTemplate,

@@ -11,6 +11,7 @@ export interface MediaStatusMeta {
   value: MediaStatus;
   label: string;
   badgeClass: string;
+  accentBarClass: string;
 }
 
 export interface MediaSubtypeMeta {
@@ -50,42 +51,49 @@ export const MEDIA_STATUS_OPTIONS: MediaStatusMeta[] = [
     label: "Sin estado",
     badgeClass:
       "border-slate-500/30 bg-slate-500/12 text-slate-600 dark:border-slate-500/30 dark:bg-slate-500/15 dark:text-slate-300",
+    accentBarClass: "bg-slate-400",
   },
   {
     value: "pending",
     label: "Pendiente",
     badgeClass:
       "border-indigo-500/30 bg-indigo-500/12 text-indigo-700 dark:border-indigo-400/30 dark:bg-indigo-400/15 dark:text-indigo-300",
+    accentBarClass: "bg-indigo-400",
   },
   {
     value: "watching",
     label: "Viendo",
     badgeClass:
       "border-sky-500/30 bg-sky-500/15 text-sky-700 dark:border-sky-400/35 dark:bg-sky-400/18 dark:text-sky-300",
+    accentBarClass: "bg-sky-400",
   },
   {
     value: "playing",
     label: "Jugando",
     badgeClass:
       "border-teal-500/35 bg-teal-500/15 text-teal-700 dark:border-teal-400/35 dark:bg-teal-400/18 dark:text-teal-300",
+    accentBarClass: "bg-teal-400",
   },
   {
     value: "completed",
     label: "Completado",
     badgeClass:
       "border-emerald-500/35 bg-emerald-500/15 text-emerald-700 dark:border-emerald-400/35 dark:bg-emerald-400/18 dark:text-emerald-300",
+    accentBarClass: "bg-emerald-400",
   },
   {
     value: "paused",
     label: "En pausa",
     badgeClass:
       "border-amber-500/35 bg-amber-500/15 text-amber-800 dark:border-amber-400/35 dark:bg-amber-400/18 dark:text-amber-300",
+    accentBarClass: "bg-amber-400",
   },
   {
     value: "dropped",
     label: "Abandonado",
     badgeClass:
       "border-rose-500/35 bg-rose-500/15 text-rose-700 dark:border-rose-400/35 dark:bg-rose-400/18 dark:text-rose-300",
+    accentBarClass: "bg-rose-400",
   },
 ];
 
@@ -137,7 +145,7 @@ export function formatMediaMetadataSummary(item: MediaItemDto): string {
     if (author) parts.push(author);
   }
 
-  if (parts.length < 2 && item.release_year) {
+  if (item.release_year) {
     parts.push(String(item.release_year));
   }
   return parts.join(" · ");

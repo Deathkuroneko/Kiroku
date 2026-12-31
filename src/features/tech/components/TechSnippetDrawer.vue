@@ -26,6 +26,7 @@ import {
 import type { TechSnippetDto } from "@/types/tech";
 import { getTagColorStyle } from "@/shared/constants/tagColors";
 import CoverUploader from "@/shared/components/CoverUploader.vue";
+import FormDraftBanner from "@/shared/components/FormDraftBanner.vue";
 import {
   useTechSnippetForm,
   type EditableBlock,
@@ -54,6 +55,11 @@ const {
   form,
   comfy,
   targetOptions,
+  isDirty,
+  draftRestored,
+  hasActiveDraft,
+  clearDraft,
+  requestClose,
   setEditorMode,
   addBlock,
   addPromptTemplate,
@@ -65,6 +71,21 @@ const {
   () => props.editingSnippet,
   () => emit("update:visible", false),
 );
+
+const closeButtonProps = computed(() =>
+  !isEditing.value && hasActiveDraft.value
+    ? {
+        severity: "secondary",
+        text: true,
+        rounded: true,
+        title: "Cerrar temporalmente (el borrador se conserva)",
+      }
+    : undefined,
+);
+
+function handleCloseRequest() {
+  requestClose(() => emit("update:visible", false));
+}
 
 const selectedTargetOption = computed<TechTargetOption | undefined>(() =>
   targetOptions.value.find((o) => o.value === form.target_key),
@@ -102,10 +123,24 @@ function handleEditorKeydown(event: KeyboardEvent, block?: EditableBlock) {
   <Drawer
     :visible="visible"
     position="right"
-    :header="isEditing ? 'Editar Snippet Técnico' : 'Nuevo Snippet Técnico'"
+    :dismissable="false"
+    :close-on-escape="!isDirty"
+    :close-button-props="closeButtonProps"
     class="!w-full max-w-3xl"
-    @update:visible="(val: boolean) => emit('update:visible', val)"
+    @update:visible="(val: boolean) => { if (!val) handleCloseRequest(); }"
   >
+    <template #header>
+      <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2 pr-2">
+        <span class="text-base font-semibold text-surface-900 dark:text-surface-100">
+          {{ isEditing ? "Editar Snippet Técnico" : "Nuevo Snippet Técnico" }}
+        </span>
+        <FormDraftBanner
+          :visible="!isEditing && hasActiveDraft"
+          :restored="draftRestored"
+          @clear="clearDraft"
+        />
+      </div>
+    </template>
     <form
       id="tech-snippet-form"
       class="flex flex-col gap-4 pb-2"
@@ -405,7 +440,15 @@ function handleEditorKeydown(event: KeyboardEvent, block?: EditableBlock) {
 
     <template #footer>
       <div class="flex w-full justify-end gap-2 border-t border-surface-200 bg-surface-0 pt-3 dark:border-surface-800 dark:bg-surface-900">
-        <Button type="button" size="small" severity="secondary" text label="Cancelar" @click="emit('update:visible', false)" />
+        <Button
+          v-tooltip.top="!isEditing && hasActiveDraft ? 'Cierra temporalmente el panel conservando el borrador' : undefined"
+          type="button"
+          size="small"
+          severity="secondary"
+          text
+          :label="!isEditing && hasActiveDraft ? 'Ocultar (borrador)' : 'Cancelar'"
+          @click="handleCloseRequest"
+        />
         <Button type="submit" form="tech-snippet-form" size="small" :label="isEditing ? 'Guardar cambios' : 'Crear snippet'" :loading="saving" />
       </div>
     </template>

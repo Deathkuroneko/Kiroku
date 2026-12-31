@@ -150,6 +150,7 @@ pub fn run() {
             backup_commands::backup_get_config,
             backup_commands::backup_save_config,
             backup_commands::backup_run_incremental,
+            backup_commands::backup_run_auto_if_due,
             backup_commands::backup_stage_restore,
             backup_commands::app_restart,
             backup_commands::bundle_export,

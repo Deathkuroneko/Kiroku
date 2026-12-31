@@ -325,6 +325,7 @@ pub async fn get_backup_health(pool: &SqlitePool) -> Result<BackupHealthDto, Str
         retention_count: cfg.retention_count,
         snapshot_count,
         target_accessible,
+        auto_backup_frequency: cfg.auto_backup_frequency,
     })
 }
 

@@ -1,24 +1,20 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
-import { useDebounceFn } from "@vueuse/core";
-import { useToast } from "primevue/usetoast";
+import { computed } from "vue";
 import Button from "primevue/button";
 import Checkbox from "primevue/checkbox";
 import Drawer from "primevue/drawer";
 import InputText from "primevue/inputtext";
-import MultiSelect from "primevue/multiselect";
 import Select from "primevue/select";
 import Textarea from "primevue/textarea";
-import { AlertTriangle, Eye, Plus, Save } from "@lucide/vue";
+import { AlertTriangle, Eye, Save } from "@lucide/vue";
 
-import type { Tag } from "@/types/core";
 import type { LinkDuplicateMatchDto, LinkItemDto } from "@/types/links";
-import { isTauriRuntime, linksCheckDuplicateUrl } from "@/api";
-import { useCoreStore } from "@/stores/useCoreStore";
-import { useLinksStore } from "@/stores/useLinksStore";
-import TagFormDialog from "@/features/settings/components/TagFormDialog.vue";
-
-const CUSTOM_KIND_VALUE = "__custom__";
+import FormDraftBanner from "@/shared/components/FormDraftBanner.vue";
+import TagFieldSelector from "@/shared/components/tags/TagFieldSelector.vue";
+import {
+  CUSTOM_LINK_KIND_VALUE,
+  useLinkForm,
+} from "@/features/links/composables/useLinkForm";
 
 const props = defineProps<{
   visible: boolean;
@@ -30,168 +26,45 @@ const emit = defineEmits<{
   viewExisting: [match: LinkDuplicateMatchDto];
 }>();
 
-const core = useCoreStore();
-const links = useLinksStore();
-const toast = useToast();
+const isEditing = computed(() => props.editingItem !== null);
 
-const url = ref("");
-const title = ref("");
-const folderId = ref<string | null>(null);
-const selectedKind = ref("Herramienta");
-const customKind = ref("");
-const notes = ref("");
-const tagIds = ref<string[]>([]);
-const isFavorite = ref(false);
-
-const duplicates = ref<LinkDuplicateMatchDto[]>([]);
-const saving = ref(false);
-const tagDialogOpen = ref(false);
-let dupSeq = 0;
-
-async function handleTagCreated(createdTag: Tag) {
-  await core.loadCoreData();
-  if (!tagIds.value.includes(createdTag.id)) {
-    tagIds.value = [...tagIds.value, createdTag.id];
-  }
-}
-
-const folderOptions = computed(() => [
-  { id: null as string | null, name: "Sin carpeta" },
-  ...links.folders.map((f) => ({ id: f.id as string | null, name: f.name })),
-]);
-
-const kindOptions = computed(() => [
-  ...links.kinds.map((k) => ({ label: k, value: k })),
-  { label: "Otro (nuevo tipo)...", value: CUSTOM_KIND_VALUE },
-]);
-
-const tagOptions = computed(() =>
-  core.tags.map((t) => ({
-    id: t.id,
-    label: t.name_en ? `${t.name_es} (${t.name_en})` : t.name_es,
-  })),
-);
-
-const checkDuplicatesDebounced = useDebounceFn(async (rawUrl: string) => {
-  const trimmed = rawUrl.trim();
-  if (!trimmed || !isTauriRuntime()) {
-    duplicates.value = [];
-    return;
-  }
-  const seq = ++dupSeq;
-  try {
-    const matches = await linksCheckDuplicateUrl(trimmed, props.editingItem?.id ?? null);
-    if (seq === dupSeq) {
-      duplicates.value = matches;
-    }
-  } catch {
-    if (seq === dupSeq) {
-      duplicates.value = [];
-    }
-  }
-}, 300);
-
-watch(url, (val) => {
-  if (!props.visible) return;
-  void checkDuplicatesDebounced(val);
-});
-
-watch(
+const {
+  form,
+  duplicates,
+  saving,
+  folderOptions,
+  kindOptions,
+  isDirty,
+  draftRestored,
+  hasActiveDraft,
+  clearDraft,
+  requestClose,
+  submit,
+} = useLinkForm(
   () => props.visible,
-  (open) => {
-    if (!open) return;
-    duplicates.value = [];
-    dupSeq++;
-    const item = props.editingItem;
-    if (item) {
-      url.value = item.url;
-      title.value = item.title;
-      folderId.value = item.folder_id;
-      if (links.kinds.includes(item.kind)) {
-        selectedKind.value = item.kind;
-        customKind.value = "";
-      } else {
-        selectedKind.value = CUSTOM_KIND_VALUE;
-        customKind.value = item.kind;
-      }
-      notes.value = item.notes;
-      tagIds.value = item.tags.map((t) => t.id);
-      isFavorite.value = item.is_favorite;
-    } else {
-      url.value = "";
-      title.value = "";
-      folderId.value = links.uncategorizedOnly ? null : links.selectedFolderId;
-      selectedKind.value = links.selectedKind ?? "Herramienta";
-      customKind.value = "";
-      notes.value = "";
-      tagIds.value = links.selectedTagId ? [links.selectedTagId] : [];
-      isFavorite.value = false;
-    }
-  },
+  () => props.editingItem,
+  () => emit("update:visible", false),
 );
+
+const closeButtonProps = computed(() =>
+  !isEditing.value && hasActiveDraft.value
+    ? {
+        severity: "secondary",
+        text: true,
+        rounded: true,
+        title: "Cerrar temporalmente (el borrador se conserva)",
+      }
+    : undefined,
+);
+
+function handleCloseRequest() {
+  requestClose(() => emit("update:visible", false));
+}
 
 function handleKeydown(event: KeyboardEvent) {
   if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
     event.preventDefault();
-    void handleSubmit();
-  }
-}
-
-async function handleSubmit() {
-  const trimmedUrl = url.value.trim();
-  const trimmedTitle = title.value.trim();
-  if (!trimmedUrl) {
-    toast.add({
-      severity: "warn",
-      summary: "URL requerida",
-      detail: "Ingresa la dirección del recurso.",
-      life: 2500,
-    });
-    return;
-  }
-  if (!trimmedTitle) {
-    toast.add({
-      severity: "warn",
-      summary: "Título requerido",
-      detail: "Escribe un título descriptivo para el recurso.",
-      life: 2500,
-    });
-    return;
-  }
-
-  const finalKind =
-    selectedKind.value === CUSTOM_KIND_VALUE
-      ? customKind.value.trim() || "Herramienta"
-      : selectedKind.value;
-
-  saving.value = true;
-  try {
-    await links.saveLink({
-      id: props.editingItem?.id ?? null,
-      folder_id: folderId.value,
-      title: trimmedTitle,
-      url: trimmedUrl,
-      notes: notes.value.trim(),
-      kind: finalKind,
-      is_favorite: isFavorite.value,
-      tag_ids: tagIds.value,
-    });
-    toast.add({
-      severity: "success",
-      summary: props.editingItem ? "Recurso actualizado" : "Recurso guardado",
-      detail: trimmedTitle,
-      life: 2500,
-    });
-    emit("update:visible", false);
-  } catch (err) {
-    toast.add({
-      severity: "error",
-      summary: "No se pudo guardar",
-      detail: err instanceof Error ? err.message : String(err),
-      life: 4000,
-    });
-  } finally {
-    saving.value = false;
+    void submit();
   }
 }
 </script>
@@ -200,18 +73,33 @@ async function handleSubmit() {
   <Drawer
     :visible="visible"
     position="right"
-    :header="editingItem ? 'Editar recurso' : 'Nuevo recurso'"
+    :dismissable="false"
+    :close-on-escape="!isDirty"
+    :close-button-props="closeButtonProps"
     class="!w-full max-w-xl"
-    @update:visible="(val: boolean) => emit('update:visible', val)"
+    @update:visible="(val: boolean) => { if (!val) handleCloseRequest(); }"
   >
-    <form class="flex flex-col gap-3.5" @submit.prevent="handleSubmit" @keydown="handleKeydown">
+    <template #header>
+      <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2 pr-2">
+        <span class="text-base font-semibold text-surface-900 dark:text-surface-100">
+          {{ isEditing ? "Editar recurso" : "Nuevo recurso" }}
+        </span>
+        <FormDraftBanner
+          :visible="!isEditing && hasActiveDraft"
+          :restored="draftRestored"
+          @clear="clearDraft"
+        />
+      </div>
+    </template>
+
+    <form class="flex flex-col gap-3.5" @submit.prevent="submit" @keydown="handleKeydown">
       <!-- URL + Live Duplicate Detection -->
       <div class="flex flex-col gap-1.5">
         <label class="text-xs font-medium text-surface-700 dark:text-surface-200">
           URL *
         </label>
         <InputText
-          v-model="url"
+          v-model="form.url"
           size="small"
           autofocus
           placeholder="https://github.com/... o dominio directo"
@@ -270,7 +158,7 @@ async function handleSubmit() {
           Título *
         </label>
         <InputText
-          v-model="title"
+          v-model="form.title"
           size="small"
           placeholder="Nombre claro del recurso o herramienta"
           class="w-full"
@@ -284,7 +172,7 @@ async function handleSubmit() {
             Carpeta
           </label>
           <Select
-            v-model="folderId"
+            v-model="form.folderId"
             :options="folderOptions"
             option-label="name"
             option-value="id"
@@ -298,7 +186,7 @@ async function handleSubmit() {
             Tipo
           </label>
           <Select
-            v-model="selectedKind"
+            v-model="form.selectedKind"
             :options="kindOptions"
             option-label="label"
             option-value="value"
@@ -309,12 +197,12 @@ async function handleSubmit() {
       </div>
 
       <!-- Custom Kind Input -->
-      <div v-if="selectedKind === CUSTOM_KIND_VALUE" class="flex flex-col gap-1.5">
+      <div v-if="form.selectedKind === CUSTOM_LINK_KIND_VALUE" class="flex flex-col gap-1.5">
         <label class="text-xs font-medium text-surface-700 dark:text-surface-200">
           Nombre del nuevo tipo personalizado
         </label>
         <InputText
-          v-model="customKind"
+          v-model="form.customKind"
           size="small"
           placeholder="Ej: Prompts, Dataset, Plantilla, Podcast..."
           class="w-full"
@@ -327,7 +215,7 @@ async function handleSubmit() {
           Nota rápida
         </label>
         <Textarea
-          v-model="notes"
+          v-model="form.notes"
           rows="3"
           auto-resize
           placeholder="Para qué sirve, credenciales públicas, versión recomendada..."
@@ -336,41 +224,11 @@ async function handleSubmit() {
       </div>
 
       <!-- Global Tags -->
-      <div class="flex flex-col gap-1.5">
-        <div class="flex items-center justify-between gap-2">
-          <label class="text-xs font-medium text-surface-700 dark:text-surface-200">
-            Tags globales
-          </label>
-          <Button
-            type="button"
-            size="small"
-            severity="secondary"
-            outlined
-            label="Nuevo tag"
-            @click="tagDialogOpen = true"
-          >
-            <template #icon>
-              <Plus class="h-3.5 w-3.5 shrink-0" />
-            </template>
-          </Button>
-        </div>
-        <MultiSelect
-          v-model="tagIds"
-          :options="tagOptions"
-          option-label="label"
-          option-value="id"
-          filter
-          display="chip"
-          placeholder="Selecciona tags..."
-          empty-message="No hay tags creados"
-          empty-filter-message="Sin coincidencias"
-          class="w-full !text-xs"
-        />
-      </div>
+      <TagFieldSelector v-model="form.tagIds" label="Tags globales" />
 
       <!-- Favorite -->
       <label class="flex cursor-pointer items-center gap-2 pt-1 text-xs font-medium text-surface-700 dark:text-surface-200">
-        <Checkbox v-model="isFavorite" binary input-id="link-favorite-checkbox" />
+        <Checkbox v-model="form.isFavorite" binary input-id="link-favorite-checkbox" />
         <span>Marcar como favorito</span>
       </label>
 
@@ -382,17 +240,18 @@ async function handleSubmit() {
 
         <div class="flex items-center gap-2">
           <Button
+            v-tooltip.top="!isEditing && hasActiveDraft ? 'Cierra temporalmente el panel conservando el borrador' : undefined"
             type="button"
             size="small"
             severity="secondary"
             text
-            label="Cancelar"
-            @click="emit('update:visible', false)"
+            :label="!isEditing && hasActiveDraft ? 'Ocultar (borrador)' : 'Cancelar'"
+            @click="handleCloseRequest"
           />
           <Button
             type="submit"
             size="small"
-            :label="editingItem ? 'Guardar cambios' : 'Guardar recurso'"
+            :label="isEditing ? 'Guardar cambios' : 'Guardar recurso'"
             :loading="saving"
           >
             <template #icon>
@@ -402,11 +261,5 @@ async function handleSubmit() {
         </div>
       </div>
     </form>
-
-    <TagFormDialog
-      v-model:visible="tagDialogOpen"
-      :editing-tag="null"
-      @saved="handleTagCreated"
-    />
   </Drawer>
 </template>

@@ -8,6 +8,7 @@ export function useDrawerCoverLifecycle(
   module: AttachmentCategory,
   isOpen: () => boolean,
   coverAttachment: Ref<Attachment | null>,
+  shouldPreserveCurrentOnClose?: () => boolean,
 ) {
   const uploadQueue = useUploadQueueStore();
   const activeUploadJobId = ref<string | null>(null);
@@ -32,21 +33,43 @@ export function useDrawerCoverLifecycle(
     },
   );
 
-  function cleanupUnsavedSessionUploads() {
+  function trackRestoredDraftCover(attachmentId: string | null) {
+    if (attachmentId) {
+      sessionUploadedIds.add(attachmentId);
+    }
+  }
+
+  function cleanupUnsavedSessionUploads(forceAll = false) {
     if (activeUploadJobId.value) {
       uploadQueue.discardJob(activeUploadJobId.value);
       activeUploadJobId.value = null;
     }
+    const preserveId =
+      !forceAll && shouldPreserveCurrentOnClose?.()
+        ? (coverAttachment.value?.id ?? null)
+        : null;
+
     if (!isTauriRuntime()) {
       sessionUploadedIds.clear();
+      if (preserveId) sessionUploadedIds.add(preserveId);
       return;
     }
     for (const id of sessionUploadedIds) {
-      if (id !== initialAttachmentId) {
+      if (id !== initialAttachmentId && id !== preserveId) {
         void cleanupAttachmentIfOrphan(id).catch(() => false);
       }
     }
     sessionUploadedIds.clear();
+    if (preserveId) {
+      sessionUploadedIds.add(preserveId);
+    }
+  }
+
+  function discardDraftCover() {
+    if (coverAttachment.value?.id) {
+      sessionUploadedIds.add(coverAttachment.value.id);
+    }
+    cleanupUnsavedSessionUploads(true);
   }
 
   watch(isOpen, (open, prevOpen) => {
@@ -83,6 +106,8 @@ export function useDrawerCoverLifecycle(
   return {
     activeUploadJobId,
     resetForSession,
+    trackRestoredDraftCover,
+    discardDraftCover,
     completeOnSave,
   };
 }

@@ -298,6 +298,7 @@ async fn test_backup_health_counts_snapshots_and_handles_disconnected_target() {
             retention_count: 10,
             last_backup_at: Some("2026-01-02T10:00:00Z".into()),
             last_snapshot_path: None,
+            ..BackupConfig::default()
         },
     )
     .await
@@ -319,6 +320,7 @@ async fn test_backup_health_counts_snapshots_and_handles_disconnected_target() {
             retention_count: 5,
             last_backup_at: Some("2026-01-02T10:00:00Z".into()),
             last_snapshot_path: None,
+            ..BackupConfig::default()
         },
     )
     .await

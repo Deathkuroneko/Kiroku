@@ -1,3 +1,6 @@
+export type AutoBackupFrequency = "off" | "daily" | "weekly" | "monthly";
+export type AutoBackupCheckStatus = "executed" | "not_due" | "disabled" | "target_unavailable";
+
 export interface BackupProgressPayload {
   stage: string;
   percent: number;
@@ -8,6 +11,7 @@ export interface BackupConfig {
   retention_count: number;
   last_backup_at: string | null;
   last_snapshot_path: string | null;
+  auto_backup_frequency: AutoBackupFrequency;
 }
 
 export interface IncrementalBackupReport {
@@ -17,6 +21,11 @@ export interface IncrementalBackupReport {
   attachments_skipped: number;
   old_snapshots_pruned: number;
   completed_at: string;
+}
+
+export interface AutoBackupCheckResult {
+  status: AutoBackupCheckStatus;
+  report: IncrementalBackupReport | null;
 }
 
 export interface RestoreStageReport {

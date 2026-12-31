@@ -6,7 +6,6 @@ import Dialog from "primevue/dialog";
 import {
   ExternalLink as ExternalLinkIcon,
   Pencil,
-  ShieldCheck,
   Star,
   Trash2,
 } from "@lucide/vue";
@@ -17,6 +16,7 @@ import { openExternalUrl } from "@/api";
 import { useCoreStore } from "@/stores/useCoreStore";
 import { useAssetUrl } from "@/shared/composables/useAssetUrl";
 import TagBadge from "@/shared/components/TagBadge.vue";
+import VaultCoverPlaceholder from "@/features/vault/components/VaultCoverPlaceholder.vue";
 import VaultFilePanel from "@/features/vault/components/VaultFilePanel.vue";
 import { getStatusMeta } from "@/features/vault/constants/vaultOptions";
 
@@ -95,7 +95,13 @@ function handleTagClick(tagId: string) {
             class="mx-auto max-h-[364px] max-w-full cursor-zoom-in rounded-lg object-contain"
             @click="fullCoverUrl && emit('previewCover', fullCoverUrl, item.title)"
           />
-          <ShieldCheck v-else class="h-12 w-12 text-surface-400" />
+          <VaultCoverPlaceholder
+            v-else
+            :file-ext="item.file_ext"
+            :file-name="item.file_name"
+            :execution-type="item.execution_type"
+            size="lg"
+          />
         </div>
 
         <div class="flex flex-wrap items-center justify-center gap-2">

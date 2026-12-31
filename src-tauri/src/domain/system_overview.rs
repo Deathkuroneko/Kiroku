@@ -40,6 +40,7 @@ pub struct BackupHealthDto {
     pub retention_count: u32,
     pub snapshot_count: Option<u64>,
     pub target_accessible: bool,
+    pub auto_backup_frequency: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

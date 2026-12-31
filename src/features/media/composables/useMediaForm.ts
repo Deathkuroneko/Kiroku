@@ -11,6 +11,7 @@ import type {
 } from "@/types/media";
 import { useMediaStore } from "@/stores/useMediaStore";
 import { useDrawerCoverLifecycle } from "@/shared/composables/useDrawerCoverLifecycle";
+import { useFormDraft } from "@/shared/composables/useFormDraft";
 import type { PairItem } from "@/shared/components/DynamicPairsEditor.vue";
 
 export interface MediaTargetOption {
@@ -18,6 +19,31 @@ export interface MediaTargetOption {
   label: string;
   searchLabel: string;
   kind: "title" | "collection";
+}
+
+interface MediaFormDraft {
+  target_key: string;
+  subtype: MediaSubtype;
+  title: string;
+  alt_title_en: string;
+  alt_title_jp: string;
+  alt_title_romaji: string;
+  status: MediaStatus;
+  release_year: number | null;
+  synopsis: string;
+  notes: string;
+  tag_ids: string[];
+  studio: string;
+  author: string;
+  seasons: number | null;
+  episodes: number | null;
+  developer: string;
+  platform: string;
+  hours_played: number | null;
+  progress: string;
+  coverAttachment: Attachment | null;
+  linkPairs: PairItem[];
+  customPairs: PairItem[];
 }
 
 function opt(val: string): string | null {
@@ -62,8 +88,18 @@ export function useMediaForm(
   const linkPairs = ref<PairItem[]>([]);
   const customPairs = ref<PairItem[]>([]);
 
-  const { activeUploadJobId, resetForSession, completeOnSave } =
-    useDrawerCoverLifecycle("media", isOpen, coverAttachment);
+  const {
+    activeUploadJobId,
+    resetForSession,
+    trackRestoredDraftCover,
+    discardDraftCover,
+    completeOnSave,
+  } = useDrawerCoverLifecycle(
+    "media",
+    isOpen,
+    coverAttachment,
+    () => getEditingItem() === null,
+  );
 
   const form = reactive({
     target_key: "",
@@ -116,24 +152,127 @@ export function useMediaForm(
     return "";
   }
 
+  function getEmptyState(): MediaFormDraft {
+    return {
+      target_key: defaultTargetKey(),
+      subtype: "episodic",
+      title: "",
+      alt_title_en: "",
+      alt_title_jp: "",
+      alt_title_romaji: "",
+      status: "none",
+      release_year: null,
+      synopsis: "",
+      notes: "",
+      tag_ids: [],
+      studio: "",
+      author: "",
+      seasons: null,
+      episodes: null,
+      developer: "",
+      platform: "",
+      hours_played: null,
+      progress: "",
+      coverAttachment: null,
+      linkPairs: [],
+      customPairs: [],
+    };
+  }
+
+  function getState(): MediaFormDraft {
+    return {
+      target_key: form.target_key,
+      subtype: form.subtype,
+      title: form.title,
+      alt_title_en: form.alt_title_en,
+      alt_title_jp: form.alt_title_jp,
+      alt_title_romaji: form.alt_title_romaji,
+      status: form.status,
+      release_year: form.release_year,
+      synopsis: form.synopsis,
+      notes: form.notes,
+      tag_ids: [...form.tag_ids],
+      studio: form.studio,
+      author: form.author,
+      seasons: form.seasons,
+      episodes: form.episodes,
+      developer: form.developer,
+      platform: form.platform,
+      hours_played: form.hours_played,
+      progress: form.progress,
+      coverAttachment: coverAttachment.value,
+      linkPairs: linkPairs.value.map((p) => ({ ...p })),
+      customPairs: customPairs.value.map((p) => ({ ...p })),
+    };
+  }
+
+  function applyState(state: MediaFormDraft) {
+    const validTarget = targetOptions.value.some((o) => o.value === state.target_key);
+    form.target_key = validTarget ? state.target_key : defaultTargetKey();
+    form.subtype = state.subtype ?? "episodic";
+    form.title = state.title ?? "";
+    form.alt_title_en = state.alt_title_en ?? "";
+    form.alt_title_jp = state.alt_title_jp ?? "";
+    form.alt_title_romaji = state.alt_title_romaji ?? "";
+    form.status = state.status ?? "none";
+    form.release_year = state.release_year ?? null;
+    form.synopsis = state.synopsis ?? "";
+    form.notes = state.notes ?? "";
+    form.tag_ids = Array.isArray(state.tag_ids) ? [...state.tag_ids] : [];
+    form.studio = state.studio ?? "";
+    form.author = state.author ?? "";
+    form.seasons = state.seasons ?? null;
+    form.episodes = state.episodes ?? null;
+    form.developer = state.developer ?? "";
+    form.platform = state.platform ?? "";
+    form.hours_played = state.hours_played ?? null;
+    form.progress = state.progress ?? "";
+    coverAttachment.value = state.coverAttachment ?? null;
+    linkPairs.value = Array.isArray(state.linkPairs)
+      ? state.linkPairs.map((p) => ({ first: p.first ?? "", second: p.second ?? "" }))
+      : [];
+    customPairs.value = Array.isArray(state.customPairs)
+      ? state.customPairs.map((p) => ({ first: p.first ?? "", second: p.second ?? "" }))
+      : [];
+  }
+
+  const draft = useFormDraft<MediaFormDraft>({
+    storageKey: "kiroku:draft:media",
+    isOpen,
+    isEditing: () => getEditingItem() !== null,
+    getState,
+    applyState,
+    getEmptyState,
+    onClearDraft: () => {
+      discardDraftCover();
+    },
+  });
+
   function hydrate(item: MediaItemDto | null) {
     resetForSession(item?.attachment_id ?? null);
-    const m = item?.metadata ?? {};
-    form.target_key = item
-      ? item.collection_is_default
-        ? `title:${item.title_id}`
-        : `col:${item.collection_id}`
-      : defaultTargetKey();
-    form.subtype = item?.subtype ?? "episodic";
-    form.title = item?.title ?? "";
-    form.alt_title_en = item?.alt_title_en ?? "";
-    form.alt_title_jp = item?.alt_title_jp ?? "";
-    form.alt_title_romaji = item?.alt_title_romaji ?? "";
-    form.status = item?.status ?? "none";
-    form.release_year = item?.release_year ?? null;
-    form.synopsis = item?.synopsis ?? "";
-    form.notes = item?.notes ?? "";
-    form.tag_ids = item ? [...item.tag_ids] : [];
+
+    if (!item) {
+      const restored = draft.initCreationSession();
+      if (restored?.coverAttachment?.id) {
+        trackRestoredDraftCover(restored.coverAttachment.id);
+      }
+      return;
+    }
+
+    const m = item.metadata ?? {};
+    form.target_key = item.collection_is_default
+      ? `title:${item.title_id}`
+      : `col:${item.collection_id}`;
+    form.subtype = item.subtype;
+    form.title = item.title;
+    form.alt_title_en = item.alt_title_en ?? "";
+    form.alt_title_jp = item.alt_title_jp ?? "";
+    form.alt_title_romaji = item.alt_title_romaji ?? "";
+    form.status = item.status;
+    form.release_year = item.release_year ?? null;
+    form.synopsis = item.synopsis ?? "";
+    form.notes = item.notes ?? "";
+    form.tag_ids = [...item.tag_ids];
 
     form.studio = asStr(m.studio);
     form.author = asStr(m.author);
@@ -145,7 +284,7 @@ export function useMediaForm(
     form.progress = asStr(m.progress);
 
     coverAttachment.value =
-      item?.attachment_id && item.cover_path && item.cover_thumb_path
+      item.attachment_id && item.cover_path && item.cover_thumb_path
         ? {
             id: item.attachment_id,
             sha256_hash: "",
@@ -159,11 +298,13 @@ export function useMediaForm(
           }
         : null;
 
-    linkPairs.value = (item?.links ?? []).map((l) => ({ first: l.label, second: l.url }));
-    customPairs.value = (item?.custom_fields ?? []).map((f) => ({
+    linkPairs.value = (item.links ?? []).map((l) => ({ first: l.label, second: l.url }));
+    customPairs.value = (item.custom_fields ?? []).map((f) => ({
       first: f.key,
       second: f.value,
     }));
+
+    draft.initEditSession();
   }
 
   watch(
@@ -239,6 +380,7 @@ export function useMediaForm(
       const editing = getEditingItem();
       const saved = await media.saveItem(payload, editing?.id);
       const pendingCover = completeOnSave(saved.id, saved.attachment_id, payload.title);
+      draft.clearOnSave();
 
       toast.add({
         severity: "success",
@@ -269,6 +411,11 @@ export function useMediaForm(
     customPairs,
     form,
     targetOptions,
+    isDirty: draft.isDirty,
+    draftRestored: draft.draftRestored,
+    hasActiveDraft: draft.hasActiveDraft,
+    clearDraft: draft.clearDraft,
+    requestClose: draft.requestClose,
     submit,
   };
 }

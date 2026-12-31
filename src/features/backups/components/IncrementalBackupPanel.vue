@@ -9,6 +9,7 @@ import Dialog from "primevue/dialog";
 import InputNumber from "primevue/inputnumber";
 import InputText from "primevue/inputtext";
 import ProgressBar from "primevue/progressbar";
+import Select from "primevue/select";
 import {
   CheckCircle2,
   FolderOpen,
@@ -20,6 +21,7 @@ import {
 } from "@lucide/vue";
 
 import type {
+  AutoBackupFrequency,
   BackupConfig,
   IncrementalBackupReport,
   RestoreStageReport,
@@ -44,7 +46,15 @@ const config = ref<BackupConfig>({
   retention_count: 10,
   last_backup_at: null,
   last_snapshot_path: null,
+  auto_backup_frequency: "off",
 });
+
+const autoBackupFrequencyOptions: { value: AutoBackupFrequency; label: string }[] = [
+  { value: "off", label: "Desactivado" },
+  { value: "daily", label: "Diario (cada 24 h)" },
+  { value: "weekly", label: "Semanal (cada 7 días)" },
+  { value: "monthly", label: "Mensual (cada 30 días)" },
+];
 
 const savingCfg = ref(false);
 const running = ref(false);
@@ -246,21 +256,41 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <div class="flex w-full min-w-0 flex-col gap-1 sm:w-44">
-          <label class="text-xs font-medium text-surface-600 dark:text-surface-300">
-            Retener snapshots
-          </label>
-          <InputNumber
-            v-model="config.retention_count"
-            size="small"
-            :min="1"
-            :max="365"
-            show-buttons
-            fluid
-            input-class="w-full min-w-0"
-          />
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-[11rem_13.5rem]">
+          <div class="flex w-full min-w-0 flex-col gap-1">
+            <label class="text-xs font-medium text-surface-600 dark:text-surface-300">
+              Retener snapshots
+            </label>
+            <InputNumber
+              v-model="config.retention_count"
+              size="small"
+              :min="1"
+              :max="365"
+              show-buttons
+              fluid
+              input-class="w-full min-w-0"
+            />
+          </div>
+
+          <div class="flex w-full min-w-0 flex-col gap-1">
+            <label class="text-xs font-medium text-surface-600 dark:text-surface-300">
+              Respaldo automático al iniciar
+            </label>
+            <Select
+              v-model="config.auto_backup_frequency"
+              :options="autoBackupFrequencyOptions"
+              option-label="label"
+              option-value="value"
+              size="small"
+              class="w-full"
+            />
+          </div>
         </div>
       </div>
+
+      <p class="text-[11px] leading-relaxed text-surface-500 dark:text-surface-400">
+        Se comprueba automáticamente al abrir Kiroku. Si la carpeta destino no está conectada, se omite sin mostrar errores.
+      </p>
 
       <div class="flex flex-wrap items-center gap-2">
         <Button

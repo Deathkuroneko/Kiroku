@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from "vue";
+import { useConfirm } from "primevue/useconfirm";
 import { useToast } from "primevue/usetoast";
 import Button from "primevue/button";
 import Dialog from "primevue/dialog";
@@ -13,6 +14,7 @@ import TagBadge from "@/shared/components/TagBadge.vue";
 const props = defineProps<{
   visible: boolean;
   editingTag: Tag | null;
+  initialNameEs?: string;
 }>();
 
 const emit = defineEmits<{
@@ -21,8 +23,10 @@ const emit = defineEmits<{
 }>();
 
 const core = useCoreStore();
+const confirm = useConfirm();
 const toast = useToast();
 const saving = ref(false);
+const initialSnapshot = ref("");
 
 const form = reactive({
   color: "blue",
@@ -34,20 +38,43 @@ const form = reactive({
 });
 
 const isEditing = computed(() => props.editingTag !== null);
+const currentSnapshot = computed(() => JSON.stringify(form));
+const isDirty = computed(
+  () => initialSnapshot.value !== "" && currentSnapshot.value !== initialSnapshot.value,
+);
 
 watch(
-  () => [props.visible, props.editingTag] as const,
-  ([open, tag]) => {
+  () => [props.visible, props.editingTag, props.initialNameEs] as const,
+  ([open, tag, initialName]) => {
     if (!open) return;
     form.color = tag?.color ?? "blue";
-    form.name_es = tag?.name_es ?? "";
+    form.name_es = tag?.name_es ?? initialName?.trim() ?? "";
     form.name_en = tag?.name_en ?? "";
     form.name_jp = tag?.name_jp ?? "";
     form.name_romaji = tag?.name_romaji ?? "";
     form.aliases_text = tag?.aliases_text ?? "";
+    initialSnapshot.value = JSON.stringify(form);
   },
   { immediate: true },
 );
+
+function requestClose() {
+  if (isDirty.value) {
+    confirm.require({
+      header: "Cambios sin guardar",
+      message: "Tienes cambios sin guardar. ¿Descartar cambios?",
+      acceptLabel: "Descartar",
+      rejectLabel: "Seguir editando",
+      acceptClass: "p-button-danger p-button-sm",
+      rejectClass: "p-button-secondary p-button-text p-button-sm",
+      accept: () => {
+        emit("update:visible", false);
+      },
+    });
+    return;
+  }
+  emit("update:visible", false);
+}
 
 function normalizeOpt(val: string): string | null {
   const trimmed = val.trim();
@@ -76,6 +103,7 @@ async function handleSubmit() {
       aliases_text: normalizeOpt(form.aliases_text),
     };
     const savedTag = await core.saveTag(payload, props.editingTag?.id);
+    initialSnapshot.value = JSON.stringify(form);
     toast.add({
       severity: "success",
       summary: isEditing.value ? "Tag actualizado" : "Tag creado",
@@ -101,9 +129,11 @@ async function handleSubmit() {
   <Dialog
     :visible="visible"
     modal
+    :dismissable-mask="false"
+    :close-on-escape="!isDirty"
     :header="isEditing ? 'Editar tag' : 'Nuevo tag global'"
     class="w-full max-w-lg"
-    @update:visible="(val: boolean) => emit('update:visible', val)"
+    @update:visible="(val: boolean) => { if (!val) requestClose(); }"
   >
     <form class="flex flex-col gap-3.5" @submit.prevent="handleSubmit">
       <!-- Color Palette -->
@@ -182,7 +212,7 @@ async function handleSubmit() {
           severity="secondary"
           text
           label="Cancelar"
-          @click="emit('update:visible', false)"
+          @click="requestClose"
         />
         <Button
           type="submit"

@@ -39,8 +39,8 @@ Descarga el instalador para tu sistema operativo desde la página de [**Releases
 
 ### Media
 - Organización en `Biblioteca › Colección` con ubicación directa opcional en Biblioteca.
-- Subtipos adaptativos: **Episódico** (estudio, temporadas, capítulos), **Juego** (desarrollador, plataforma, horas jugadas, progreso) y **General** (autor/editorial).
-- 7 estados (`Sin estado`, `Pendiente`, `Viendo`, `Jugando`, `Completado`, `En pausa`, `Abandonado`), títulos alternativos (`EN / JP / Romaji`), tags multilingües, enlaces externos, campos personalizados, vistas en cuadrícula/lista y papelera con vaciado en lote.
+- **Tarjetas estilo póster** a sangre completa (`2:3`) con degradado inferior, píldora de estado en mayúsculas, menú contextual (`⋮` Editar / Papelera) y extracto de sinopsis; al hacer clic abre un **modal horizontal amplio de solo lectura** con portada completa, títulos alternativos, detalles, enlaces y notas destacadas.
+- Subtipos adaptativos: **Episódico** (estudio, temporadas, capítulos), **Juego** (desarrollador, plataforma, horas jugadas, progreso) y **General** (autor/editorial), con 7 estados (`Sin estado`, `Pendiente`, `Viendo`, `Jugando`, `Completado`, `En pausa`, `Abandonado`), tags multilingües, campos personalizados, vistas cuadrícula/lista y papelera con vaciado en lote.
 
 ### Recursos (Links)
 - Directorio local rápido para herramientas, repositorios, modelos IA, documentación y referencias con **carpetas opcionales de 1 nivel** (al borrar una carpeta sus enlaces pasan a *Sin carpeta* sin perderse).
@@ -55,9 +55,13 @@ Descarga el instalador para tu sistema operativo desde la página de [**Releases
 - Integración completa con el buscador global `Ctrl+K`, el panel `Resumen`, limpieza automática/manual de imágenes huérfanas y paquetes `.dsbundle` con reconciliación bidireccional (`deletion_tombstones`).
 
 ### Vault
-- Archivo privado para juegos/archivos locales o en servidor con estado de ejecución (`Portable`, `Instalable`, `Emulado`, `APK`, `Web`, `Otro`) y estado de almacenamiento (`PC`, `Servidor`, `Ambos`, `Eliminado`, `Sin archivo`).
+- Archivo privado para juegos/archivos locales o en servidor con estado de ejecución (`Portable`, `Instalable`, `Emulado`, `APK`, `Web`, `Otro`), estado de almacenamiento (`PC`, `Servidor`, `Ambos`, `Eliminado`, `Sin archivo`) e **identificación visual inteligente por tipo de archivo** (badges coloreados con mini-ícono por extensión `.MP4`, `.PDF`, `.ZIP`, `.EXE`, `.APK`, etc., placeholders semánticos cuando no hay portada y marca de agua sutil en el panel de archivo).
 - Raíces de almacenamiento configurables con rutas independientes para Windows y Linux, apertura directa del archivo en el explorador del sistema (`reveal_in_file_manager`), verificador masivo de archivos locales rotos y detector de duplicados al escribir el título.
 - **Modo Privacidad** instantáneo (`Ctrl+Shift+H`) y **PIN opcional** (4–8 dígitos almacenados con `salt` UUID + `SHA-256`). Con PIN activo, Kiroku arranca ocultando `Vault` automáticamente.
+
+### Experiencia de formularios y Tags visuales
+- **Protección contra cierre accidental y borradores automáticos (`sessionStorage`)**: todos los paneles de creación/edición bloquean el cierre por clic fuera o `Esc` con cambios pendientes; en modo creación conservan el borrador automáticamente (incluyendo portada AVIF) con indicador `Borrador restaurado` y botón `Limpiar borrador`, y en modo edición solicitan confirmación antes de descartar cambios.
+- **Selector visual unificado de tags multilingües** (`TagFieldSelector` + `TagPickerDialog`): nube de chips coloreados clicables con buscador instantáneo `ES / EN / JP / Romaji / alias`, barra de alta rápida con los 8 colores, edición/borrado seguro inline y acceso directo al formulario multilingüe completo en `Media`, `Vault`, `Recursos` y `Notas`.
 
 ### Buscador global (`Ctrl+K`)
 - Índice unificado `SQLite FTS5` con tokenizador `trigram` (y fallback `LIKE` para consultas de 1–2 caracteres).
@@ -74,7 +78,7 @@ Descarga el instalador para tu sistema operativo desde la página de [**Releases
 - **Pantalla de inicio configurable** desde Configuración (`Tech`, `Media`, `Recursos`, `Notas` o `Resumen`) e indicador discreto de estado de respaldo en la barra lateral.
 
 ### Respaldos, paquetes `.dsbundle` e importador v1
-- **Respaldo incremental**: snapshot SQLite íntegro en caliente (`VACUUM INTO`), copia incremental solo de archivos `.avif` nuevos, política de retención configurable y restauración segura mediante `kiroku.db.pending_restore` al reiniciar.
+- **Respaldo incremental y automático al iniciar**: snapshot SQLite íntegro en caliente (`VACUUM INTO`), copia incremental solo de archivos `.avif` nuevos, política de retención configurable, **respaldo automático silencioso al abrir Kiroku** (`Desactivado`, `Diario`, `Semanal`, `Mensual` — omitido sin errores si el destino no está conectado) y restauración segura mediante `kiroku.db.pending_restore` al reiniciar.
 - **Paquetes portátiles `.dsbundle`** (ZIP con JSON comprimido `Deflated` e imágenes `.avif` en `Stored`): exportación completa, por módulo o por **selección personalizada** (arrastrando automáticamente padres, tags, raíces y adjuntos); vista previa con estrategia `Omitir` o `Sobrescribir` y **reconciliación bidireccional** basada en lápidas de borrado (`deletion_tombstones`):
   - Detecta registros locales ausentes en el paquete (*Eliminados en origen* vs *Solo en este equipo*) permitiendo conservarlos o enviarlos de forma segura a la Papelera.
   - Detecta registros entrantes ya eliminados localmente para evitar resucitarlos por accidente (omitirlos por defecto o recuperarlos selectivamente).
@@ -161,7 +165,7 @@ Kiroku/
 │   │   ├── infrastructure/     # SQLite WAL/FTS5, normalizador Unicode, motor AVIF, os_utils y repositorios
 │   │   ├── application/        # Servicios de negocio, exportación de notas, resumen, limpieza huérfanos, PIN, reset, importer_v1 y backups/
 │   │   └── commands/           # Comandos Tauri IPC
-│   └── tests/                  # 11 suites de pruebas de integración Rust (42 pruebas)
+│   └── tests/                  # 12 suites de pruebas de integración Rust (45 pruebas)
 ├── package.json
 └── README.md
 ```
@@ -219,7 +223,7 @@ npm run tauri build
 ```
 
 ### Suites de pruebas (`src-tauri/tests/`)
-`cargo test --manifest-path src-tauri/Cargo.toml` ejecuta **11 suites (42 pruebas de integración)** sobre SQLite en memoria y directorios temporales:
+`cargo test --manifest-path src-tauri/Cargo.toml` ejecuta **12 suites (45 pruebas de integración)** sobre SQLite en memoria y directorios temporales:
 - `db_and_search.rs` (5): migraciones, repositorios core, normalizador + FTS5 trigram, aislamiento de privacidad de Vault, importador v1 y passthrough AVIF.
 - `vault_tests.rs` (5): CRUD Vault, tags multilingües, detección de duplicados, papelera/restauración, aislamiento en búsqueda global y formateo de argumentos Windows Explorer.
 - `media_tests.rs` (3): árbol Media con conteos exactos, subtipos adaptativos, movimiento entre colecciones, búsqueda multilingüe, papelera y reindexación de tags.
@@ -231,6 +235,7 @@ npm run tauri build
 - `reconciliation_21b_tests.rs` (4): ciclo de vida de `deletion_tombstones`, reconciliación bidireccional `.dsbundle` (descarte seguro a Papelera y prevención de resurrección de registros eliminados localmente), privacidad de `Vault`, soporte `custom` y retrocompatibilidad `v2.0.x`.
 - `links_22a_tests.rs` (5): carpetas de 1 nivel y preservación de links al borrarlas, normalización y detección de URLs duplicadas, filtros/paginación/búsqueda global y reindexación de tags, reconciliación bidireccional `.dsbundle` + compatibilidad legacy, e integración con `Resumen` y `reset`.
 - `notes_23a_tests.rs` (6): árbol flexible `Tema › Subtema` con cascada a papelera y restauración, filtros/paginación/búsqueda global y reindexación de tags, adjuntos AVIF con protección en papelera y limpieza de huérfanos, exportación individual `.txt` / `.md` / `.zip`, reconciliación bidireccional `.dsbundle` + compatibilidad legacy, e integración con `Resumen` y `reset`.
+- `auto_backup_24c_tests.rs` (3): retrocompatibilidad JSON de `backup_config` sin frecuencia, validación de frecuencias, estados `disabled` y `target_unavailable` sin error, umbrales `daily` / `weekly` / `monthly` y ejecución automática de snapshot preservando configuración.
 
 ### CI/CD (GitHub Actions)
 - **`.github/workflows/ci.yml`**: se ejecuta en `push` a `main` y en `pull_request` sobre `ubuntu-22.04`, verificando `npm ci && npm run build` y `cargo test`.

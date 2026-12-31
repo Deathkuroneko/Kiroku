@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { AlertTriangle, ShieldCheck, Star } from "@lucide/vue";
+import { AlertTriangle, Star } from "@lucide/vue";
 
 import type { Tag } from "@/types/core";
 import type { VaultItemDto } from "@/types/vault";
 import { useCoreStore } from "@/stores/useCoreStore";
 import { useAssetUrl } from "@/shared/composables/useAssetUrl";
 import TagBadge from "@/shared/components/TagBadge.vue";
+import VaultCoverPlaceholder from "@/features/vault/components/VaultCoverPlaceholder.vue";
+import VaultFileExtBadge from "@/features/vault/components/VaultFileExtBadge.vue";
 import {
   getExecutionMeta,
   getStatusMeta,
@@ -63,7 +65,13 @@ const resolvedTags = computed<Tag[]>(() =>
         class="h-full w-full object-contain transition-transform duration-200 group-hover:scale-[1.02]"
         loading="lazy"
       />
-      <ShieldCheck v-else class="h-10 w-10 text-surface-400 dark:text-surface-600" />
+      <VaultCoverPlaceholder
+        v-else
+        :file-ext="item.file_ext"
+        :file-name="item.file_name"
+        :execution-type="item.execution_type"
+        size="md"
+      />
 
       <!-- Corner Status Badge -->
       <span
@@ -115,12 +123,11 @@ const resolvedTags = computed<Tag[]>(() =>
         <span :class="['rounded-full border px-2 py-0.5 text-[10px] font-medium', storageMeta.badgeClass]">
           {{ storageMeta.label }}
         </span>
-        <span
-          v-if="item.file_ext"
-          class="rounded border border-surface-200 bg-surface-50 px-1.5 py-0.5 font-mono text-[10px] text-surface-600 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-300"
-        >
-          {{ item.file_ext }}
-        </span>
+        <VaultFileExtBadge
+          :file-ext="item.file_ext"
+          :file-name="item.file_name"
+          :execution-type="item.execution_type"
+        />
       </div>
 
       <div v-if="resolvedTags.length > 0" class="mt-auto flex flex-wrap items-center gap-1 pt-1">

@@ -3,12 +3,12 @@ use std::path::Path;
 use tauri::{AppHandle, State};
 
 use crate::application::backups::bundle_models::{
-    BackupConfig, BundleDiscardRef, BundleExportReport, BundleExportRequest, BundleImportPreview,
-    BundleImportReport, BundleImportStrategy, BundleManifest, IncrementalBackupReport,
-    RestoreStageReport, SelectableItemsResponse,
+    AutoBackupCheckResult, BackupConfig, BundleDiscardRef, BundleExportReport,
+    BundleExportRequest, BundleImportPreview, BundleImportReport, BundleImportStrategy,
+    BundleManifest, IncrementalBackupReport, RestoreStageReport, SelectableItemsResponse,
 };
 use crate::application::backups::{
-    bundle_export, bundle_import, bundle_reconcile, incremental, selectable,
+    auto_backup, bundle_export, bundle_import, bundle_reconcile, incremental, selectable,
 };
 use crate::infrastructure::db::DbState;
 
@@ -33,6 +33,14 @@ pub async fn backup_run_incremental(
     retention_count: u32,
 ) -> Result<IncrementalBackupReport, String> {
     incremental::run_incremental_backup(&db.pool, &app, target_dir, retention_count).await
+}
+
+#[tauri::command]
+pub async fn backup_run_auto_if_due(
+    app: AppHandle,
+    db: State<'_, DbState>,
+) -> Result<AutoBackupCheckResult, String> {
+    auto_backup::run_auto_backup_if_due_app(&db.pool, &app).await
 }
 
 #[tauri::command]
